@@ -8,6 +8,7 @@ import {
   getFriendlyAiError,
   isSimpleTravelQuestion,
   normalizeCacheKey,
+  shouldFetchPlaceOrTripContext,
 } from '../utils/chatStream.js';
 import {
   NearbyPlacesResult,
@@ -17,18 +18,41 @@ import {
 import {
   GeoCoordinates,
   PlaceCardData,
-  buildUnsplashFallbackUrl,
   parsePlaceDetectionJson,
   shouldSkipPlaceDetection,
 } from '../utils/placeCard.js';
+import { resolveDirectPlaceImageUrl } from '../utils/placeImages.js';
+import {
+  extractCityKey,
+  formatHiddenGemsRagContext,
+  isHiddenGemsQuery,
+} from '../utils/hiddenGems.js';
+import {
+  clampConfidence,
+  shouldAskForClearerPhoto,
+  validatePhotoBase64Input,
+} from '../utils/photoToPlace.js';
+import { buildWeatherAlert } from '../utils/weather.js';
+import type { ItineraryActivity, ItineraryDay, PhotoIdentificationResult } from '../types/index.js';
 import { createDbRouter } from './dbRoutes.js';
-import { searchPlacesWithPineconeOrFallback } from './pinecone.js';
+import {
+  findPlaceByNameInMongoOrPinecone,
+  listHiddenGemsFromMongo,
+  listIndoorAlternativesFromMongo,
+  searchPlacesWithPineconeOrFallback,
+} from './pinecone.js';
 import { formatPlacesRagContext } from './pineconeHelpers.js';
+import {
+  resolvePlaceImageUrl,
+  resolvePlaceWikipediaSummary,
+} from './placeImages.js';
+import { fetchWeatherForecastForTrip } from './weather.js';
 
 const MODEL_CANDIDATES = [PRIMARY_CHAT_MODEL, FALLBACK_CHAT_MODEL];
 
 const MAX_CACHE_ENTRIES = 120;
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const CONTEXT_SEARCH_TIMEOUT_MS = 3000;
 const chatCache = new Map<string, { reply: string; placeName: string | null; timestamp: number }>();
 const placesCache = new Map<string, { data: NearbyPlacesResult; timestamp: number }>();
 const PLACES_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -38,10 +62,10 @@ const PLACE_CARD_CACHE_TTL_MS = 60 * 60 * 1000;
 
 const BASE_SYSTEM_INSTRUCTION = [
   'You are TOURISTA AI, a friendly, concise personal AI travel companion.',
-  'Start with a short, clear, direct answer right away (3-6 concise bullet points or 2 short paragraphs first).',
-  'Organize itineraries, must-visit sights, and rough cost ranges cleanly with bold titles and bullets.',
-  'Whenever you mention budgets, prices, or cost ranges, ALWAYS show Indian Rupees (INR, ₹) first followed by the approximate USD ($) amount in brackets — for example: ₹3,500 - ₹7,500 ($40 - $90).',
-  'Focus on practical planning, timing, logistics, and local insights. Avoid fluff and keep replies crisp and fast to read.',
+  'Start immediately with a crisp answer (2 short sentences or 3-6 tight bullet points).',
+  'Organize itineraries, must-visit sights, and rough cost ranges cleanly with bold titles and short bullets.',
+  'Whenever you mention budgets, prices, or cost ranges, ALWAYS show Indian Rupees (INR, ₹) first followed by approximate USD ($) in brackets — for example: ₹3,500 - ₹7,500 ($40 - $90).',
+  'Avoid filler introductions or repetitive disclaimers so replies appear quickly and stay easy to scan on mobile screens.',
 ].join(' ');
 
 interface ChatTurn {
@@ -205,6 +229,7 @@ async function fetchNominatimCoords(query: string): Promise<GeoCoordinates | nul
 
 async function fetchWikipediaSummary(
   placeName: string,
+  city?: string,
 ): Promise<{
   imageUrl: string | null;
   summary: string | null;
@@ -212,84 +237,7 @@ async function fetchWikipediaSummary(
   lat?: number | null;
   lng?: number | null;
 }> {
-  const tryRestSummary = async (title: string) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    try {
-      const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.trim().replace(/\s+/g, '_'))}`;
-      const resp = await fetch(url, {
-        headers: {
-          'User-Agent': 'TouristaAI/1.0 (https://tourista.ai; travel-companion)',
-          Accept: 'application/json',
-        },
-        signal: controller.signal,
-      });
-      if (!resp.ok) return null;
-      const data = (await resp.json()) as {
-        type?: string;
-        title?: string;
-        extract?: string;
-        thumbnail?: { source?: string };
-        originalimage?: { source?: string };
-        coordinates?: { lat?: number; lon?: number };
-      };
-      if (data.type === 'disambiguation') return null;
-      const imageUrl = data.thumbnail?.source || data.originalimage?.source || null;
-      const lat =
-        typeof data.coordinates?.lat === 'number' && Number.isFinite(data.coordinates.lat)
-          ? data.coordinates.lat
-          : null;
-      const lng =
-        typeof data.coordinates?.lon === 'number' && Number.isFinite(data.coordinates.lon)
-          ? data.coordinates.lon
-          : null;
-      return {
-        imageUrl: imageUrl && imageUrl.startsWith('https://') ? imageUrl : null,
-        summary: typeof data.extract === 'string' ? data.extract.slice(0, 260) : null,
-        title: data.title,
-        lat,
-        lng,
-      };
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-
-  const direct = await tryRestSummary(placeName);
-  if (direct?.imageUrl) return direct;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  try {
-    const searchUrl = `https://en.wikipedia.org/w/api.php?action=opensearch&search=${encodeURIComponent(placeName)}&limit=4&namespace=0&format=json`;
-    const resp = await fetch(searchUrl, {
-      headers: {
-        'User-Agent': 'TouristaAI/1.0 (https://tourista.ai; travel-companion)',
-      },
-      signal: controller.signal,
-    });
-    if (resp.ok) {
-      const data = (await resp.json()) as [string, string[]];
-      const titles = Array.isArray(data?.[1]) ? data[1] : [];
-      for (const candidate of titles) {
-        if (candidate.toLowerCase() === placeName.trim().toLowerCase()) continue;
-        const resolved = await tryRestSummary(candidate);
-        if (resolved?.imageUrl) return resolved;
-      }
-      if (!direct && titles[0]) {
-        const first = await tryRestSummary(titles[0]);
-        if (first) return first;
-      }
-    }
-  } catch {
-    // ignore fallback errors
-  } finally {
-    clearTimeout(timer);
-  }
-
-  return direct ?? { imageUrl: null, summary: null };
+  return resolvePlaceWikipediaSummary(placeName, city);
 }
 
 function sanitizeHistory(rawHistory: unknown): ChatTurn[] {
@@ -329,8 +277,8 @@ function buildSystemInstruction(
   }
 
   const lengthRule = isSimple
-    ? ' Keep the response concise and easy to scan (under ~180 words unless an itinerary was explicitly requested).'
-    : ' Lead with a crisp summary first, then structured bullet points.';
+    ? ' Keep the response concise and easy to scan (around 100-160 words unless an itinerary was requested).'
+    : ' Keep the response focused and well-structured without unnecessary filler.';
 
   const details: string[] = [];
   const preferredCurrency =
@@ -383,6 +331,8 @@ function isClientConnected(res: express.Response): boolean {
 export function createApiApp(): express.Express {
   const app = express();
   app.set('trust proxy', 1);
+  // Larger payload limit strictly for compressed Photo-to-Place uploads
+  app.use('/api/photo-to-place', express.json({ limit: '4mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use('/api', createDbRouter());
 
@@ -471,31 +421,61 @@ export function createApiApp(): express.Express {
       };
       res.on('close', markAborted);
 
+      const wantsHiddenGems = isHiddenGemsQuery(rawMessage);
+      const needsPlaceContext = shouldFetchPlaceOrTripContext(rawMessage) || wantsHiddenGems;
+      writeEvent({
+        type: 'status',
+        text: wantsHiddenGems
+          ? 'Searching hidden gems...'
+          : needsPlaceContext
+            ? 'Searching places...'
+            : 'Writing your itinerary...',
+      });
+
       let detectedPlaceName: string | null = null;
-      const placeDetectPromise = detectPlaceName(ai, rawMessage)
-        .then((name) => {
-          detectedPlaceName = name;
-          if (name && !clientAborted && isClientConnected(res)) {
-            writeEvent({ type: 'place', placeName: name });
-          }
-          return name;
-        })
-        .catch(() => null);
+      const placeDetectPromise = needsPlaceContext
+        ? detectPlaceName(ai, rawMessage)
+            .then((name) => {
+              detectedPlaceName = name;
+              if (name && !clientAborted && isClientConnected(res)) {
+                writeEvent({ type: 'place', placeName: name });
+              }
+              return name;
+            })
+            .catch(() => null)
+        : Promise.resolve(null);
 
       let ragContext = '';
-      if (!shouldSkipPlaceDetection(rawMessage)) {
-        const ragResult = await Promise.race([
-          searchPlacesWithPineconeOrFallback(rawMessage, 5).catch(() => ({
-            source: 'none' as const,
-            places: [],
-          })),
-          new Promise<{ source: 'none'; places: [] }>((resolve) =>
-            setTimeout(() => resolve({ source: 'none', places: [] }), 3500),
-          ),
+      if (needsPlaceContext) {
+        const cityKey = extractCityKey(rawMessage) || undefined;
+        const [ragResult, hiddenGems] = await Promise.all([
+          Promise.race([
+            searchPlacesWithPineconeOrFallback(rawMessage, 5).catch(() => ({
+              source: 'none' as const,
+              places: [],
+            })),
+            new Promise<{ source: 'none'; places: [] }>((resolve) =>
+              setTimeout(() => resolve({ source: 'none', places: [] }), CONTEXT_SEARCH_TIMEOUT_MS),
+            ),
+          ]),
+          wantsHiddenGems
+            ? Promise.race([
+                listHiddenGemsFromMongo({ city: cityKey, maxDistanceKm: 10 }).catch(() => []),
+                new Promise<[]>((resolve) =>
+                  setTimeout(() => resolve([]), CONTEXT_SEARCH_TIMEOUT_MS),
+                ),
+              ])
+            : Promise.resolve([]),
         ]);
+        const contextParts: string[] = [];
         if (ragResult.source !== 'none' && ragResult.places.length > 0) {
-          ragContext = formatPlacesRagContext(ragResult.places, ragResult.source);
+          contextParts.push(formatPlacesRagContext(ragResult.places, ragResult.source));
         }
+        if (hiddenGems.length > 0) {
+          contextParts.push(formatHiddenGemsRagContext(hiddenGems));
+        }
+        ragContext = contextParts.join('\n\n');
+        writeEvent({ type: 'status', text: 'Writing your itinerary...' });
       }
 
       const isSimple = isSimpleTravelQuestion(rawMessage);
@@ -545,7 +525,7 @@ export function createApiApp(): express.Express {
             stream: true,
             store: false,
             generation_config: {
-              max_output_tokens: isSimple ? 700 : 1024,
+              max_output_tokens: isSimple ? 450 : 880,
               thinking_level: 'minimal',
             },
           });
@@ -593,7 +573,7 @@ export function createApiApp(): express.Express {
             const cleaned = fullReply.trim();
             await Promise.race([
               placeDetectPromise,
-              new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 350)),
             ]);
             if (canUseCache) {
               setCachedReply(cacheKey, cleaned, detectedPlaceName);
@@ -768,19 +748,30 @@ Rules:
 - ${langNote}`;
 
       const timeoutMs = 28_000;
-      const response = await Promise.race([
-        ai.interactions.create({
-          model: PRIMARY_CHAT_MODEL,
-          input: placesPrompt,
-          store: false,
-          generation_config: {
-            max_output_tokens: 3500,
-            thinking_level: 'minimal',
-          },
-        }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Places lookup timed out.')), timeoutMs),
-        ),
+      const [response, dbSearch] = await Promise.all([
+        Promise.race([
+          ai.interactions.create({
+            model: PRIMARY_CHAT_MODEL,
+            input: placesPrompt,
+            store: false,
+            generation_config: {
+              max_output_tokens: 2800,
+              thinking_level: 'minimal',
+            },
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Places lookup timed out.')), timeoutMs),
+          ),
+        ]),
+        Promise.race([
+          searchPlacesWithPineconeOrFallback(rawQuery, 8).catch(() => ({
+            source: 'none' as const,
+            places: [],
+          })),
+          new Promise<{ source: 'none'; places: [] }>((resolve) =>
+            setTimeout(() => resolve({ source: 'none', places: [] }), CONTEXT_SEARCH_TIMEOUT_MS),
+          ),
+        ]),
       ]);
 
       const rawText = extractInteractionText(response);
@@ -792,13 +783,67 @@ Rules:
         return;
       }
 
+      const storedImagesByName = new Map<string, string>();
+      for (const dbPlace of dbSearch.places) {
+        if (dbPlace.imageUrl) {
+          storedImagesByName.set(dbPlace.name.trim().toLowerCase(), dbPlace.imageUrl);
+        }
+      }
+
+      const cityContext = sanitized.mainPlace.name || rawQuery;
+      const directMainImage =
+        resolveDirectPlaceImageUrl(
+          sanitized.mainPlace.name,
+          storedImagesByName.get(sanitized.mainPlace.name.trim().toLowerCase()) ||
+            sanitized.mainPlace.imageUrl,
+          sanitized.mainPlace.region,
+        ) || '';
+
+      // Resolve hero photo with strict 1.2s cap only if missing locally; never block response for card images
+      const mainImageUrl = directMainImage
+        ? directMainImage
+        : (await Promise.race([
+            resolvePlaceImageUrl(
+              sanitized.mainPlace.name,
+              sanitized.mainPlace.region,
+              sanitized.mainPlace.imageUrl,
+            ).catch(() => null),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
+          ])) ?? '';
+
+      const enriched: NearbyPlacesResult = {
+        ...sanitized,
+        mainPlace: {
+          ...sanitized.mainPlace,
+          imageUrl: mainImageUrl,
+        },
+        nearbyPlaces: sanitized.nearbyPlaces.map((p) => ({
+          ...p,
+          imageUrl:
+            resolveDirectPlaceImageUrl(
+              p.name,
+              storedImagesByName.get(p.name.trim().toLowerCase()) || p.imageUrl,
+              cityContext,
+            ) ?? '',
+        })),
+        restaurants: sanitized.restaurants.map((r) => ({
+          ...r,
+          imageUrl:
+            resolveDirectPlaceImageUrl(
+              r.name,
+              storedImagesByName.get(r.name.trim().toLowerCase()) || r.imageUrl,
+              cityContext,
+            ) ?? '',
+        })),
+      };
+
       if (placesCache.size >= 60) {
         const oldest = placesCache.keys().next().value;
         if (oldest) placesCache.delete(oldest);
       }
-      placesCache.set(cacheKey, { data: sanitized, timestamp: Date.now() });
+      placesCache.set(cacheKey, { data: enriched, timestamp: Date.now() });
 
-      res.json({ found: true, data: sanitized, cached: false });
+      res.json({ found: true, data: enriched, cached: false });
     } catch (error) {
       console.warn(
         '[TOURISTA AI] /api/places error:',
@@ -856,7 +901,6 @@ Rules:
         lat: wiki.lat ?? coords?.lat ?? null,
         lng: wiki.lng ?? coords?.lng ?? null,
         imageUrl: wiki.imageUrl,
-        unsplashUrl: buildUnsplashFallbackUrl(rawPlace),
         summary: wiki.summary,
         source: wiki.imageUrl ? 'wikipedia' : coords ? 'nominatim' : 'fallback',
       };
@@ -885,11 +929,472 @@ Rules:
           lat: null,
           lng: null,
           imageUrl: null,
-          unsplashUrl: buildUnsplashFallbackUrl(rawPlace),
           summary: null,
           source: 'fallback',
         } satisfies PlaceCardData,
       });
+    }
+  });
+
+  // Feature 1: Photo-to-Place via Gemini Vision on Express backend
+  app.post('/api/photo-to-place', async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { imageBase64?: unknown; mimeType?: unknown; selectedPlace?: unknown; selectedCity?: unknown };
+      const selectedPlace = typeof body.selectedPlace === 'string' ? body.selectedPlace.trim() : '';
+      const selectedCity = typeof body.selectedCity === 'string' ? body.selectedCity.trim() : '';
+
+      // Allow user to click one of the top 3 matches without re-uploading to Vision
+      if (selectedPlace && !body.imageBase64) {
+        const dbMatch = await findPlaceByNameInMongoOrPinecone(selectedPlace, selectedCity);
+        const cityContext = dbMatch?.city || selectedCity || selectedPlace;
+        const hiddenGems = await listHiddenGemsFromMongo({ city: extractCityKey(cityContext) || undefined, maxDistanceKm: 10 });
+        const result: PhotoIdentificationResult = {
+          placeName: dbMatch?.name || selectedPlace,
+          city: dbMatch?.city || selectedCity || 'India',
+          state: dbMatch?.location || dbMatch?.city || '',
+          confidence: 100,
+          category: dbMatch?.type || 'Landmark',
+          shortHistory: dbMatch?.description || `Explore ${selectedPlace}.`,
+          bestTimeToVisit: dbMatch?.bestTimeToVisit || dbMatch?.bestTime || 'October to March',
+          entryFee: dbMatch?.budget || 'Varies',
+          timings: 'Check local opening hours',
+          tips: dbMatch?.localTip || 'Arrive early for calmer crowds and soft lighting.',
+          sourceLabel: dbMatch ? 'Source: Tourista Database' : 'AI identified',
+          matchedFromDb: Boolean(dbMatch),
+          imageUrl: resolveDirectPlaceImageUrl(dbMatch?.name || selectedPlace, dbMatch?.imageUrl, cityContext) ?? undefined,
+          needsClearerPhoto: false,
+          possibleMatches: [],
+          nearbyPlaces: hiddenGems.slice(0, 4).map((g) => ({
+            name: g.name,
+            category: g.type,
+            distanceKm: g.distanceKm ?? null,
+            crowdLevel: g.crowdLevel,
+            imageUrl: g.imageUrl,
+          })),
+          nearbyFood: [],
+          nearbyHotels: [],
+          hiddenGems: hiddenGems.slice(0, 3).map((g) => ({
+            name: g.name,
+            distanceKm: g.distanceKm,
+            crowdLevel: g.crowdLevel,
+            localTip: g.localTip,
+            bestTimeToVisit: g.bestTimeToVisit || g.bestTime,
+            imageUrl: g.imageUrl,
+          })),
+        };
+        res.json({ ok: true, result });
+        return;
+      }
+
+      const validation = validatePhotoBase64Input(body.mimeType, body.imageBase64);
+      if (!validation.ok) {
+        res.status(400).json({ error: validation.error });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Photo identification is temporarily unavailable because GEMINI_API_KEY is not configured on the server.',
+        });
+        return;
+      }
+
+      const prompt = [
+        'Identify the tourist place, monument, temple, palace, beach, waterfall, or landmark in this photo.',
+        'Be honest about confidence (0 to 100). If the photo is blurry, generic, or you are unsure, set confidence below 50 and return up to 3 possibleMatches.',
+        'Give entryFee in INR (₹) first if in India.',
+      ].join(' ');
+
+      const interaction = await Promise.race([
+        ai.interactions.create({
+          model: PRIMARY_CHAT_MODEL,
+          input: [
+            {
+              type: 'image',
+              mime_type: validation.mimeType,
+              data: validation.base64Data,
+            },
+            { type: 'text', text: prompt },
+          ],
+          store: false,
+          generation_config: {
+            max_output_tokens: 1100,
+            thinking_level: 'minimal',
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                placeName: { type: 'string' },
+                city: { type: 'string' },
+                state: { type: 'string' },
+                confidence: { type: 'number' },
+                category: { type: 'string' },
+                shortHistory: { type: 'string' },
+                bestTimeToVisit: { type: 'string' },
+                entryFee: { type: 'string' },
+                timings: { type: 'string' },
+                tips: { type: 'string' },
+                possibleMatches: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      placeName: { type: 'string' },
+                      city: { type: 'string' },
+                      reason: { type: 'string' },
+                      confidence: { type: 'number' },
+                    },
+                    required: ['placeName', 'city', 'reason', 'confidence'],
+                  },
+                },
+              },
+              required: [
+                'placeName',
+                'city',
+                'state',
+                'confidence',
+                'category',
+                'shortHistory',
+                'bestTimeToVisit',
+                'entryFee',
+                'timings',
+                'tips',
+              ],
+            },
+          },
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Photo identification timed out. Please try again.')), 22_000),
+        ),
+      ]);
+
+      const rawText = extractInteractionText(interaction);
+      const parsed = (extractJsonFromText(rawText) ?? {}) as Record<string, unknown>;
+      const aiPlaceName = typeof parsed.placeName === 'string' ? parsed.placeName.trim() : 'Unknown';
+      const aiCity = typeof parsed.city === 'string' ? parsed.city.trim() : '';
+      const aiState = typeof parsed.state === 'string' ? parsed.state.trim() : '';
+      const confidence = clampConfidence(parsed.confidence);
+      const needsClearerPhoto = shouldAskForClearerPhoto(aiPlaceName, confidence);
+
+      const rawMatches = Array.isArray(parsed.possibleMatches) ? parsed.possibleMatches : [];
+      const possibleMatches = rawMatches.slice(0, 3).map((m) => {
+        const obj = (m && typeof m === 'object' ? m : {}) as Record<string, unknown>;
+        return {
+          placeName: typeof obj.placeName === 'string' ? obj.placeName.trim() : 'Landmark',
+          city: typeof obj.city === 'string' ? obj.city.trim() : '',
+          reason: typeof obj.reason === 'string' ? obj.reason.trim() : 'Similar architectural features',
+          confidence: clampConfidence(obj.confidence),
+        };
+      });
+
+      const cityKey = extractCityKey(`${aiPlaceName} ${aiCity} ${aiState}`) || undefined;
+      const [dbMatch, nearbyDb, hiddenGems] = await Promise.all([
+        needsClearerPhoto
+          ? Promise.resolve(null)
+          : findPlaceByNameInMongoOrPinecone(aiPlaceName, aiCity),
+        cityKey
+          ? searchPlacesWithPineconeOrFallback(aiCity || aiPlaceName, 6).catch(() => ({
+              source: 'none' as const,
+              places: [],
+            }))
+          : Promise.resolve({ source: 'none' as const, places: [] }),
+        listHiddenGemsFromMongo({ city: cityKey, maxDistanceKm: 10 }).catch(() => []),
+      ]);
+
+      const resolvedName = dbMatch?.name || aiPlaceName;
+      const resolvedCity = dbMatch?.city || aiCity || 'Unknown';
+      const cachedPlaces = placesCache.get(resolvedCity.toLowerCase())?.data;
+      const nearbyFood = (cachedPlaces?.restaurants || []).slice(0, 3).map((r) => ({
+        name: r.name,
+        famousFood: r.famousFood,
+        costForTwoInr: r.costForTwoInr,
+        diet: r.diet,
+      }));
+      const nearbyHotels = cachedPlaces?.needs?.hotels?.available
+        ? [{ name: `Stays near ${resolvedName}`, note: cachedPlaces.needs.hotels.note }]
+        : resolvedCity && resolvedCity !== 'Unknown'
+          ? [{ name: `Budget & boutique stays in ${resolvedCity}`, note: 'Check central areas for easy transit.' }]
+          : [];
+
+      const nearbyPlaces = (nearbyDb.places || [])
+        .filter((p) => p.name.toLowerCase() !== resolvedName.toLowerCase())
+        .slice(0, 4)
+        .map((p) => ({
+          name: p.name,
+          category: p.type,
+          distanceKm: p.distanceKm ?? null,
+          crowdLevel: p.crowdLevel,
+          imageUrl: resolveDirectPlaceImageUrl(p.name, p.imageUrl, p.city) ?? undefined,
+        }));
+
+      const result: PhotoIdentificationResult = {
+        placeName: resolvedName,
+        city: resolvedCity,
+        state: aiState || dbMatch?.location || '',
+        confidence,
+        category: dbMatch?.type || (typeof parsed.category === 'string' ? parsed.category.trim() : 'Landmark'),
+        shortHistory:
+          dbMatch?.description ||
+          (typeof parsed.shortHistory === 'string' ? parsed.shortHistory.trim() : ''),
+        bestTimeToVisit:
+          dbMatch?.bestTimeToVisit ||
+          dbMatch?.bestTime ||
+          (typeof parsed.bestTimeToVisit === 'string' ? parsed.bestTimeToVisit.trim() : 'October to March'),
+        entryFee:
+          dbMatch?.budget ||
+          (typeof parsed.entryFee === 'string' ? parsed.entryFee.trim() : 'Check at entry'),
+        timings: typeof parsed.timings === 'string' ? parsed.timings.trim() : '9:00 AM - 6:00 PM',
+        tips:
+          dbMatch?.localTip ||
+          (typeof parsed.tips === 'string' ? parsed.tips.trim() : 'Visit early for softer light and fewer crowds.'),
+        sourceLabel: dbMatch ? 'Source: Tourista Database' : 'AI identified',
+        matchedFromDb: Boolean(dbMatch),
+        imageUrl: dbMatch
+          ? resolveDirectPlaceImageUrl(dbMatch.name, dbMatch.imageUrl, dbMatch.city) ?? undefined
+          : undefined,
+        needsClearerPhoto,
+        possibleMatches:
+          needsClearerPhoto && possibleMatches.length > 0
+            ? possibleMatches
+            : needsClearerPhoto && aiPlaceName !== 'Unknown'
+              ? [{ placeName: aiPlaceName, city: aiCity, reason: 'Best visual match (low confidence)', confidence }]
+              : possibleMatches,
+        nearbyPlaces,
+        nearbyFood,
+        nearbyHotels,
+        hiddenGems: hiddenGems.slice(0, 3).map((g) => ({
+          name: g.name,
+          distanceKm: g.distanceKm,
+          crowdLevel: g.crowdLevel,
+          localTip: g.localTip,
+          bestTimeToVisit: g.bestTimeToVisit || g.bestTime,
+          imageUrl: g.imageUrl,
+        })),
+      };
+
+      res.json({ ok: true, result });
+    } catch (error) {
+      console.warn('[TOURISTA AI] /api/photo-to-place error:', error instanceof Error ? error.message : error);
+      res.status(503).json({
+        error:
+          error instanceof Error && error.message.includes('timed out')
+            ? error.message
+            : 'Could not identify this photo right now. Please try again with a clearer image.',
+      });
+    }
+  });
+
+  // Feature 3: Weather Forecast for Trip Planner & My Trips
+  app.post('/api/weather', async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as {
+        destination?: unknown;
+        startDate?: unknown;
+        endDate?: unknown;
+        days?: unknown;
+      };
+      const destination = typeof body.destination === 'string' ? body.destination.trim() : '';
+      if (!destination) {
+        res.status(400).json({ error: 'Destination is required to fetch weather.' });
+        return;
+      }
+      const forecast = await fetchWeatherForecastForTrip({
+        destination,
+        startDate: typeof body.startDate === 'string' ? body.startDate : undefined,
+        endDate: typeof body.endDate === 'string' ? body.endDate : undefined,
+        days: typeof body.days === 'number' && Number.isFinite(body.days) ? Math.min(10, Math.max(1, Math.round(body.days))) : 3,
+      });
+      res.json({ ok: true, ...forecast });
+    } catch (err) {
+      console.warn('[TOURISTA AI] /api/weather error:', err instanceof Error ? err.message : err);
+      res.status(503).json({ error: 'Could not load weather forecast right now. Please try again.' });
+    }
+  });
+
+  // Feature 3: Weather-Aware Day Replanning (swaps outdoor stops for indoor MongoDB alternatives)
+  app.post('/api/weather/replan', async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as {
+        destination?: unknown;
+        day?: ItineraryDay;
+        weather?: { rainChance?: number; tempMaxC?: number; condition?: string };
+        currency?: unknown;
+      };
+      const destination = typeof body.destination === 'string' ? body.destination.trim() : '';
+      const originalDay = body.day;
+      if (!destination || !originalDay || !Array.isArray(originalDay.activities)) {
+        res.status(400).json({ error: 'Destination and current day itinerary are required.' });
+        return;
+      }
+
+      const rainChance = Number(body.weather?.rainChance ?? 70);
+      const tempMaxC = Number(body.weather?.tempMaxC ?? 30);
+      const condition = typeof body.weather?.condition === 'string' ? body.weather.condition : 'Rain expected';
+      const currency = typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency) ? body.currency : 'INR';
+      const alertInfo = buildWeatherAlert(originalDay.dayNumber, rainChance, tempMaxC);
+
+      const indoorAlts = await listIndoorAlternativesFromMongo(destination);
+      const ai = getGeminiClient();
+
+      // Deterministic fallback replanner using real MongoDB indoor alternatives
+      const buildDeterministicReplan = (): { replannedDay: ItineraryDay; summary: string; indoorSwaps: string[] } => {
+        const swaps: string[] = [];
+        let altIdx = 0;
+        const nextActivities: ItineraryActivity[] = originalDay.activities.map((act) => {
+          if (!act.isOutdoor) return act;
+          const dbAlt = indoorAlts[altIdx % Math.max(1, indoorAlts.length)];
+          altIdx += 1;
+          const fallbackTitle = dbAlt
+            ? `${dbAlt.name} (Indoor)`
+            : `${destination} Heritage Museum / Covered Artisan Cafe`;
+          swaps.push(`${act.title} → ${fallbackTitle}`);
+          return {
+            ...act,
+            title: fallbackTitle,
+            category: dbAlt?.type || 'Indoor Culture',
+            isOutdoor: false,
+            notes: dbAlt?.localTip || `Swapped due to ${condition.toLowerCase()}.`,
+            source: dbAlt ? 'Tourista Database' : 'AI suggestion',
+          };
+        });
+        return {
+          replannedDay: {
+            ...originalDay,
+            theme: `${originalDay.theme} (Weather-Smart Indoor Plan)`,
+            activities: nextActivities,
+            estimatedDayCost: nextActivities.reduce((s, a) => s + a.estimatedCost, 0),
+            weatherReplanned: true,
+            replanNote: alertInfo?.message || `Updated for ${condition}`,
+          },
+          summary: swaps.length > 0
+            ? `Replaced ${swaps.length} outdoor stop(s) with sheltered indoor options while keeping your ${currency} budget steady.`
+            : 'This day is already well sheltered for the forecast.',
+          indoorSwaps: swaps,
+        };
+      };
+
+      if (!ai) {
+        const fallback = buildDeterministicReplan();
+        res.json({ ok: true, originalDay, ...fallback, source: 'mongodb' });
+        return;
+      }
+
+      const indoorListText = indoorAlts
+        .map((p) => `- ${p.name} (${p.type}, budget: ${p.budget}, tip: ${p.localTip || 'Indoor sheltered stop'})`)
+        .join('\n');
+
+      const prompt = [
+        `You are replanning Day ${originalDay.dayNumber} of a trip to ${destination} because of weather: ${condition}, rain chance ${rainChance}%, max temp ${tempMaxC}°C.`,
+        `Keep the total estimated cost close to ${currency} ${originalDay.estimatedDayCost}.`,
+        'Replace outdoor activities with sheltered indoor alternatives (museums, palace interiors, cafes, shopping). Prefer these verified MongoDB indoor alternatives whenever relevant:',
+        indoorListText || '- Local museum, covered heritage gallery, artisan cafe, indoor market',
+        `Current Day JSON: ${JSON.stringify(originalDay)}`,
+        'Return the full updated day schedule keeping indoor stops and food stops mostly intact.',
+      ].join('\n');
+
+      try {
+        const interaction = await Promise.race([
+          ai.interactions.create({
+            model: PRIMARY_CHAT_MODEL,
+            input: prompt,
+            store: false,
+            generation_config: {
+              max_output_tokens: 1100,
+              thinking_level: 'minimal',
+            },
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  theme: { type: 'string' },
+                  summary: { type: 'string' },
+                  activities: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        timeSlot: { type: 'string' },
+                        title: { type: 'string' },
+                        category: { type: 'string' },
+                        isOutdoor: { type: 'boolean' },
+                        estimatedCost: { type: 'number' },
+                        notes: { type: 'string' },
+                      },
+                      required: ['timeSlot', 'title', 'category', 'isOutdoor', 'estimatedCost'],
+                    },
+                  },
+                },
+                required: ['theme', 'summary', 'activities'],
+              },
+            },
+          }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Replan timed out')), 18_000),
+          ),
+        ]);
+
+        const raw = extractInteractionText(interaction);
+        const parsed = (extractJsonFromText(raw) ?? {}) as {
+          theme?: string;
+          summary?: string;
+          activities?: ItineraryActivity[];
+        };
+
+        if (!Array.isArray(parsed.activities) || parsed.activities.length === 0) {
+          const fallback = buildDeterministicReplan();
+          res.json({ ok: true, originalDay, ...fallback, source: 'mongodb' });
+          return;
+        }
+
+        const indoorNames = new Set(indoorAlts.map((p) => p.name.toLowerCase()));
+        const cleanActivities: ItineraryActivity[] = parsed.activities.map((a, idx) => {
+          const title = String(a.title || `Indoor stop ${idx + 1}`).trim();
+          const matchedDb = Array.from(indoorNames).some((n) => title.toLowerCase().includes(n));
+          return {
+            timeSlot: String(a.timeSlot || `Stop ${idx + 1}`),
+            title,
+            category: String(a.category || 'Indoor'),
+            isOutdoor: Boolean(a.isOutdoor),
+            estimatedCost: Math.max(0, Math.round(Number(a.estimatedCost) || 0)),
+            notes: typeof a.notes === 'string' ? a.notes : undefined,
+            source: matchedDb ? 'Tourista Database' : 'AI suggestion',
+          };
+        });
+
+        const indoorSwaps = cleanActivities
+          .filter((a, idx) => originalDay.activities[idx] && originalDay.activities[idx].title !== a.title)
+          .map((a, idx) => `${originalDay.activities[idx].title} → ${a.title}`);
+
+        const replannedDay: ItineraryDay = {
+          ...originalDay,
+          theme: parsed.theme || `${originalDay.theme} (Indoor Plan)`,
+          activities: cleanActivities,
+          estimatedDayCost: cleanActivities.reduce((s, a) => s + a.estimatedCost, 0),
+          weatherReplanned: true,
+          replanNote: alertInfo?.message || `Updated for ${condition}`,
+        };
+
+        res.json({
+          ok: true,
+          originalDay,
+          replannedDay,
+          summary: parsed.summary || 'Updated outdoor stops with indoor alternatives keeping your budget similar.',
+          indoorSwaps,
+          source: indoorAlts.length > 0 ? 'mongodb+gemini' : 'gemini',
+        });
+      } catch {
+        const fallback = buildDeterministicReplan();
+        res.json({ ok: true, originalDay, ...fallback, source: 'mongodb' });
+      }
+    } catch (error) {
+      console.warn('[TOURISTA AI] /api/weather/replan error:', error instanceof Error ? error.message : error);
+      res.status(503).json({ error: 'Could not replan your day right now. Please try again.' });
     }
   });
 

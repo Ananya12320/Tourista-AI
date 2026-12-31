@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildDirectionsUrl,
-  buildUnsplashFallbackUrl,
   calculateDriveHours,
   formatDistanceSummary,
   parsePlaceDetectionJson,
@@ -49,13 +48,6 @@ test('buildDirectionsUrl prefers lat,lng and falls back to place name', () => {
   assert.equal(
     buildDirectionsUrl(null, null, 'Taj Mahal'),
     'https://www.google.com/maps/dir/?api=1&destination=Taj%20Mahal',
-  );
-});
-
-test('buildUnsplashFallbackUrl encodes place name with travel keyword', () => {
-  assert.equal(
-    buildUnsplashFallbackUrl('Gokak Falls'),
-    'https://source.unsplash.com/1200x600/?Gokak%20Falls%2Ctravel',
   );
 });
 

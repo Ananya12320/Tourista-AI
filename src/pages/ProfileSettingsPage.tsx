@@ -70,10 +70,10 @@ export function ProfileSettingsPage({ mode }: ProfileSettingsPageProps) {
   const isProfile = mode === 'profile';
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 lg:px-8 py-8 bg-white dark:bg-[#0F172A] text-[#222222] dark:text-[#F8FAFC]">
+    <div className="flex-1 overflow-y-auto px-3.5 sm:px-4 lg:px-8 py-5 sm:py-8 bg-white dark:bg-[#0F172A] text-[#222222] dark:text-[#F8FAFC]">
       <div className="max-w-2xl mx-auto space-y-6">
         <div>
-          <h1 className="text-xl font-semibold">
+          <h1 className="text-xl sm:text-2xl font-semibold">
             {isProfile ? 'User Profile' : 'Settings & Theme'}
           </h1>
           <p className="mt-1 text-sm text-[#5C636A] dark:text-[#94A3B8]">
@@ -103,13 +103,13 @@ export function ProfileSettingsPage({ mode }: ProfileSettingsPageProps) {
         ) : (
           <div className="space-y-6">
             {!isProfile && (
-              <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-6 space-y-4">
+              <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-4 sm:p-6 space-y-4">
                 <h2 className="text-base font-semibold">Appearance Theme</h2>
-                <p className="text-xs text-[#5C636A] dark:text-[#94A3B8]">
+                <p className="text-sm md:text-xs text-[#5C636A] dark:text-[#94A3B8]">
                   Choose how TOURISTA AI looks on your device.
                 </p>
 
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   {(
                     [
                       { id: 'light', label: 'Light', icon: <Sun className="w-4 h-4" /> },
@@ -124,7 +124,7 @@ export function ProfileSettingsPage({ mode }: ProfileSettingsPageProps) {
                         type="button"
                         onClick={() => setTheme(opt.id as ThemeMode)}
                         className={[
-                          'flex flex-col items-center justify-center gap-2 p-3.5 rounded-[12px] border text-xs font-medium transition-colors cursor-pointer',
+                          'flex flex-col items-center justify-center gap-1.5 min-h-[44px] p-3 sm:p-3.5 rounded-[12px] border text-xs font-medium transition-colors cursor-pointer min-w-0',
                           active
                             ? 'border-[#176B58] bg-[#ECF4F2] text-[#176B58] dark:bg-[#176B58]/20 dark:text-emerald-400'
                             : 'border-[#E5E7EB] dark:border-[#334155] bg-white dark:bg-[#0F172A] text-[#222222] dark:text-[#F8FAFC] hover:bg-[#F7F7F7] dark:hover:bg-[#334155]/40',
@@ -141,7 +141,7 @@ export function ProfileSettingsPage({ mode }: ProfileSettingsPageProps) {
 
             <form
               onSubmit={(e) => void handleSubmit(e)}
-              className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-6 space-y-5"
+              className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-4 sm:p-6 space-y-5"
             >
               <h2 className="text-base font-semibold">Travel Preferences</h2>
 

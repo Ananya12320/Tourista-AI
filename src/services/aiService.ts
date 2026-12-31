@@ -5,6 +5,11 @@ import {
   normalizeCacheKey,
   parseSseBuffer,
 } from '../utils/chatStream';
+import {
+  CLIENT_CACHE_TTL_MS,
+  getCachedValue,
+  setCachedValue,
+} from '../utils/clientCache';
 
 export interface AiChatTurn {
   role: 'user' | 'assistant';
@@ -26,6 +31,7 @@ export interface StreamChatOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
   onDelta: (chunk: string, fullText: string) => void;
+  onStatus?: (text: string) => void;
   onMeta?: (meta: { cached?: boolean; model?: string }) => void;
   onPlace?: (placeName: string | null) => void;
 }
@@ -36,18 +42,9 @@ export interface SendChatMessageResult {
   placeName?: string | null;
 }
 
-const CLIENT_CACHE_TTL_MS = 10 * 60 * 1000;
-const clientCache = new Map<
-  string,
-  { reply: string; placeName: string | null; timestamp: number }
->();
-
-function setClientCache(key: string, reply: string, placeName: string | null = null) {
-  if (clientCache.size >= 40) {
-    const oldest = clientCache.keys().next().value;
-    if (oldest) clientCache.delete(oldest);
-  }
-  clientCache.set(key, { reply, placeName, timestamp: Date.now() });
+interface CachedChatEntry {
+  reply: string;
+  placeName: string | null;
 }
 
 export async function streamChatMessage(
@@ -59,8 +56,8 @@ export async function streamChatMessage(
   const cacheKey = `v3::${cacheCurrency}::${normalizeCacheKey(payload.language, payload.message)}`;
 
   if (canUseCache) {
-    const cached = clientCache.get(cacheKey);
-    if (cached && Date.now() - cached.timestamp < CLIENT_CACHE_TTL_MS) {
+    const cached = getCachedValue<CachedChatEntry>('chat', cacheKey, CLIENT_CACHE_TTL_MS);
+    if (cached && cached.reply) {
       options.onMeta?.({ cached: true });
       if (cached.placeName) {
         options.onPlace?.(cached.placeName);
@@ -121,7 +118,12 @@ export async function streamChatMessage(
       if (!data.reply) {
         throw new Error(getFriendlyAiError(data.error || 'Empty AI response'));
       }
-      if (canUseCache) setClientCache(cacheKey, data.reply);
+      if (canUseCache) {
+        setCachedValue<CachedChatEntry>('chat', cacheKey, {
+          reply: data.reply,
+          placeName: null,
+        });
+      }
       options.onDelta(data.reply, data.reply);
       return { reply: data.reply, cached: false };
     }
@@ -142,7 +144,9 @@ export async function streamChatMessage(
       buffer = remainder;
 
       for (const evt of events) {
-        if (evt.type === 'meta') {
+        if (evt.type === 'status') {
+          options.onStatus?.(evt.text);
+        } else if (evt.type === 'meta') {
           isCached = Boolean(evt.cached);
           options.onMeta?.({ cached: evt.cached, model: evt.model });
         } else if (evt.type === 'place') {
@@ -170,7 +174,9 @@ export async function streamChatMessage(
     if (buffer.trim()) {
       const { events } = parseSseBuffer(buffer + '\n\n');
       for (const evt of events) {
-        if (evt.type === 'place') {
+        if (evt.type === 'status') {
+          options.onStatus?.(evt.text);
+        } else if (evt.type === 'place') {
           detectedPlaceName = evt.placeName;
           options.onPlace?.(evt.placeName);
         } else if (evt.type === 'delta' && evt.text) {
@@ -195,7 +201,12 @@ export async function streamChatMessage(
       throw new Error(getFriendlyAiError('empty response'));
     }
 
-    if (canUseCache) setClientCache(cacheKey, cleaned, detectedPlaceName);
+    if (canUseCache) {
+      setCachedValue<CachedChatEntry>('chat', cacheKey, {
+        reply: cleaned,
+        placeName: detectedPlaceName,
+      });
+    }
     return { reply: cleaned, cached: isCached, placeName: detectedPlaceName };
   } catch (err) {
     if (timedOut) {

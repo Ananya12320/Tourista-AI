@@ -10,7 +10,6 @@ export interface PlaceCardData {
   lat: number | null;
   lng: number | null;
   imageUrl: string | null;
-  unsplashUrl: string;
   summary: string | null;
   source: 'wikipedia' | 'nominatim' | 'fallback';
 }
@@ -57,11 +56,6 @@ export function buildDirectionsUrl(
     return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
   }
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(placeName.trim())}`;
-}
-
-export function buildUnsplashFallbackUrl(placeName: string): string {
-  const clean = encodeURIComponent(`${placeName.trim()},travel`);
-  return `https://source.unsplash.com/1200x600/?${clean}`;
 }
 
 export function sanitizeDetectedPlaceName(raw: unknown): string | null {

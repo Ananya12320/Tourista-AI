@@ -13,6 +13,7 @@ import {
 import { Button } from '../ui/Button';
 import { SafeImage } from '../ui/SafeImage';
 import { ImagePreviewData, ImagePreviewModal } from '../ui/ImagePreviewModal';
+import { HiddenGemsSection } from '../places/HiddenGemsSection';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 export interface DestinationCardData {
@@ -157,7 +158,7 @@ export function DestinationCardComponent({
             )}
           </div>
 
-          <p className="text-xs sm:text-sm text-[#5C636A] dark:text-neutral-300 leading-relaxed line-clamp-3">
+          <p className="text-sm md:text-sm text-[#5C636A] dark:text-neutral-300 leading-relaxed line-clamp-3">
             {destination.description}
           </p>
 
@@ -192,7 +193,7 @@ export function DestinationCardComponent({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-4 sm:px-5 py-3 bg-neutral-50/70 dark:bg-[#0F172A]/70 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-between gap-2">
+        <div className="px-3.5 sm:px-5 py-3 bg-neutral-50/70 dark:bg-[#0F172A]/70 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2">
           <Button
             variant="secondary"
             size="sm"
@@ -207,7 +208,7 @@ export function DestinationCardComponent({
               type="button"
               onClick={handleSaveToggle}
               aria-label="Save destination"
-              className={`p-2 rounded-lg border transition-colors ${
+              className={`min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center p-2 rounded-lg border transition-colors ${
                 saved
                   ? 'bg-[#176B58] text-white border-transparent'
                   : 'bg-white dark:bg-neutral-800 text-[#5C636A] dark:text-neutral-300 border-neutral-200 dark:border-neutral-700 hover:text-[#222222] dark:hover:text-white'
@@ -233,11 +234,12 @@ export function DestinationCardComponent({
       {/* Details Modal */}
       {detailsOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white dark:bg-[#1E293B] border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#1E293B] border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl relative max-h-[90vh] overflow-y-auto">
             <button
               type="button"
               onClick={() => setDetailsOpen(false)}
-              className="absolute right-4 top-4 p-1.5 rounded-lg text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              aria-label="Close details"
+              className="absolute right-3 top-3 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center p-1.5 rounded-lg text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800"
             >
               <X className="w-5 h-5" />
             </button>
@@ -302,6 +304,12 @@ export function DestinationCardComponent({
                 ))}
               </ul>
             </div>
+
+            <HiddenGemsSection
+              cityOrPlace={destination.location || destination.name}
+              excludePlaceName={destination.name}
+              compact
+            />
 
             <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 flex items-center justify-end gap-3">
               <Button

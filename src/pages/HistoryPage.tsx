@@ -51,14 +51,14 @@ export function HistoryPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 lg:px-8 py-8">
+    <div className="flex-1 overflow-y-auto px-3.5 sm:px-4 lg:px-8 py-5 sm:py-8">
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-semibold text-[#222222]">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-semibold text-[#222222] dark:text-[#F8FAFC]">
               Chat History
             </h1>
-            <p className="mt-1 text-sm text-[#5C636A]">
+            <p className="mt-1 text-sm text-[#5C636A] dark:text-[#94A3B8]">
               Revisit, search, and manage your saved travel planning conversations.
             </p>
           </div>
@@ -67,6 +67,7 @@ export function HistoryPage() {
             size="md"
             leftIcon={<Plus className="w-4 h-4" />}
             onClick={() => navigate('/')}
+            className="w-full sm:w-auto shrink-0"
           >
             New Conversation
           </Button>
@@ -101,7 +102,7 @@ export function HistoryPage() {
           <>
             <div className="relative">
               <Search
-                className="w-4 h-4 text-[#5C636A] absolute left-3.5 top-3 pointer-events-none"
+                className="w-4 h-4 text-[#5C636A] dark:text-[#94A3B8] absolute left-3.5 top-3.5 md:top-3 pointer-events-none"
                 aria-hidden="true"
               />
               <Input
@@ -114,7 +115,7 @@ export function HistoryPage() {
             </div>
 
             {conversationsLoading ? (
-              <div className="border border-[#E5E7EB] rounded-[12px] p-5 bg-white">
+              <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[12px] p-5 bg-white dark:bg-[#1E293B]">
                 <SkeletonBlock lines={4} />
               </div>
             ) : filtered.length === 0 ? (
@@ -144,26 +145,26 @@ export function HistoryPage() {
                 }
               />
             ) : (
-              <div className="border border-[#E5E7EB] rounded-[12px] divide-y divide-[#E5E7EB] bg-white overflow-hidden">
+              <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[12px] divide-y divide-[#E5E7EB] dark:divide-[#334155] bg-white dark:bg-[#1E293B] overflow-hidden">
                 {filtered.map((conv) => (
                   <div
                     key={conv.id}
-                    className="flex items-center justify-between gap-4 px-4 py-3.5 hover:bg-[#F7F7F7]/70 transition-colors"
+                    className="flex items-center justify-between gap-3 px-3.5 sm:px-4 py-3 hover:bg-[#F7F7F7]/70 dark:hover:bg-[#334155]/40 transition-colors"
                   >
                     <button
                       type="button"
                       onClick={() => navigate(`/chat/${conv.id}`)}
-                      className="flex-1 min-w-0 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#176B58] rounded"
+                      className="flex-1 min-w-0 min-h-[44px] flex flex-col justify-center text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#176B58] rounded"
                     >
-                      <p className="text-sm font-medium text-[#222222] truncate">
+                      <p className="text-sm font-medium text-[#222222] dark:text-[#F8FAFC] truncate">
                         {conv.title}
                       </p>
-                      <p className="mt-0.5 text-xs text-[#5C636A] truncate">
+                      <p className="mt-0.5 text-sm md:text-xs text-[#5C636A] dark:text-[#94A3B8] truncate">
                         {conv.lastMessagePreview || 'Open thread to continue planning'}
                       </p>
                     </button>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-xs text-[#5C636A] tabular-nums hidden sm:inline">
+                    <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                      <span className="text-xs text-[#5C636A] dark:text-[#94A3B8] tabular-nums hidden sm:inline">
                         {conv.messageCount} messages
                       </span>
                       <Button
@@ -172,9 +173,9 @@ export function HistoryPage() {
                         loading={deletingId === conv.id}
                         aria-label={`Delete ${conv.title}`}
                         onClick={() => void handleDelete(conv.id)}
-                        leftIcon={<Trash2 className="w-3.5 h-3.5 text-[#5C636A]" />}
+                        leftIcon={<Trash2 className="w-3.5 h-3.5 text-[#5C636A] dark:text-[#94A3B8]" />}
                       >
-                        Delete
+                        <span className="hidden min-[380px]:inline">Delete</span>
                       </Button>
                     </div>
                   </div>

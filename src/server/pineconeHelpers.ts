@@ -1,3 +1,7 @@
+import type { CrowdLevel } from '../types/index.js';
+import { normalizeCrowdLevel } from '../utils/hiddenGems.js';
+import { isValidPlaceImageUrl, normalizeWikimediaImageUrl } from '../utils/placeImages.js';
+
 export interface NormalizedPlace {
   mongoId: string;
   name: string;
@@ -5,10 +9,18 @@ export interface NormalizedPlace {
   type: string;
   description: string;
   bestTime: string;
+  bestTimeToVisit?: string;
+  bestSeason?: string;
   budget: string;
   country?: string;
   location?: string;
+  imageUrl?: string;
   popularActivities?: string[];
+  isHiddenGem?: boolean;
+  crowdLevel?: CrowdLevel;
+  localTip?: string;
+  distanceKm?: number;
+  isIndoor?: boolean;
 }
 
 export interface PineconePlaceRecord {
@@ -53,14 +65,28 @@ export function normalizeMongoPlaceDocument(doc: Record<string, unknown>): Norma
   const type = readStringField(doc, 'type', 'category', 'badge') || 'Destination';
   const description = readStringField(doc, 'description', 'notes', 'summary');
   const bestTime = readStringField(doc, 'bestTime', 'best_time', 'bestTimeToVisit');
+  const bestTimeToVisit = readStringField(doc, 'bestTimeToVisit') || bestTime || undefined;
+  const bestSeason = readStringField(doc, 'bestSeason') || bestTime || undefined;
   const budget = readStringField(doc, 'budget', 'estimatedBudget', 'cost');
   const country = readStringField(doc, 'country') || undefined;
   const location = readStringField(doc, 'location') || undefined;
+  const rawImageUrl = readStringField(doc, 'imageUrl', 'image_url');
+  const imageUrl = isValidPlaceImageUrl(rawImageUrl)
+    ? normalizeWikimediaImageUrl(rawImageUrl)
+    : undefined;
   const popularActivities = Array.isArray(doc.popularActivities)
     ? doc.popularActivities
         .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
         .map((item) => item.trim())
     : undefined;
+  const isHiddenGem = doc.isHiddenGem === true ? true : doc.isHiddenGem === false ? false : undefined;
+  const crowdLevel = normalizeCrowdLevel(doc.crowdLevel);
+  const localTip = readStringField(doc, 'localTip', 'tips') || undefined;
+  const distanceKm =
+    typeof doc.distanceKm === 'number' && Number.isFinite(doc.distanceKm)
+      ? doc.distanceKm
+      : undefined;
+  const isIndoor = typeof doc.isIndoor === 'boolean' ? doc.isIndoor : undefined;
 
   return {
     mongoId,
@@ -69,10 +95,18 @@ export function normalizeMongoPlaceDocument(doc: Record<string, unknown>): Norma
     type,
     description,
     bestTime,
+    ...(bestTimeToVisit ? { bestTimeToVisit } : {}),
+    ...(bestSeason ? { bestSeason } : {}),
     budget,
     ...(country ? { country } : {}),
     ...(location ? { location } : {}),
+    ...(imageUrl ? { imageUrl } : {}),
     ...(popularActivities && popularActivities.length > 0 ? { popularActivities } : {}),
+    ...(isHiddenGem !== undefined ? { isHiddenGem } : {}),
+    ...(crowdLevel ? { crowdLevel } : {}),
+    ...(localTip ? { localTip } : {}),
+    ...(distanceKm !== undefined ? { distanceKm } : {}),
+    ...(isIndoor !== undefined ? { isIndoor } : {}),
   };
 }
 
@@ -83,13 +117,19 @@ export function formatPlaceChunkText(place: {
   description?: string;
   bestTime?: string;
   budget?: string;
+  isHiddenGem?: boolean;
+  crowdLevel?: CrowdLevel;
+  localTip?: string;
 }): string {
   const parts: string[] = [];
   if (place.name?.trim()) parts.push(`Place: ${place.name.trim()}`);
   if (place.city?.trim()) parts.push(`City: ${place.city.trim()}`);
   if (place.type?.trim()) parts.push(`Type: ${place.type.trim()}`);
+  if (place.isHiddenGem) parts.push('Hidden gem: yes');
+  if (place.crowdLevel) parts.push(`Crowd level: ${place.crowdLevel}`);
   if (place.description?.trim()) parts.push(`Description: ${place.description.trim()}`);
   if (place.bestTime?.trim()) parts.push(`Best time to visit: ${place.bestTime.trim()}`);
+  if (place.localTip?.trim()) parts.push(`Local tip: ${place.localTip.trim()}`);
   if (place.budget?.trim()) parts.push(`Budget: ${place.budget.trim()}`);
   return parts.join(' | ');
 }

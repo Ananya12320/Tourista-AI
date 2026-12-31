@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowUp,
+  Camera,
   Check,
   Copy,
   Compass,
@@ -26,6 +27,7 @@ import {
   appendChatTurn,
   createConversation,
   listConversationMessages,
+  savePlace,
 } from '../services/mongoService';
 import { BrandMark } from '../components/ui/BrandMark';
 import { Button } from '../components/ui/Button';
@@ -35,23 +37,25 @@ import { matchDestinationsFromText } from '../data/travelCatalog';
 import { DestinationCardComponent } from '../components/chat/DestinationCardComponent';
 import { NearbyPlacesErrorBoundary } from '../components/places/NearbyPlacesErrorBoundary';
 import { NearbyPlacesView } from '../components/places/NearbyPlacesView';
+import { PhotoToPlaceModal } from '../components/places/PhotoToPlaceModal';
 import { UniversalPlaceCard } from '../components/places/UniversalPlaceCard';
 import { fetchNearbyPlaces } from '../services/placesService';
 import {
   NearbyPlacesResult,
   extractPlaceSearchQuery,
 } from '../utils/nearbyPlaces';
+import { KNOWN_LANDMARK_IMAGES, toCardThumbnailUrl } from '../utils/placeImages';
 import goaLocal from '../assets/images/dest_goa_1798454167408.jpg';
 import coorgWaterfallLocal from '../assets/images/dest_coorg_waterfall_1798551987847.jpg';
 import hampiRuinsLocal from '../assets/images/dest_hampi_ruins_1798551987662.jpg';
 import coorgLocal from '../assets/images/dest_coorg_1798455069229.jpg';
-import jaipurLocal from '../assets/images/dest_jaipur_1798455070334.jpg';
 
 interface LocalMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   streaming?: boolean;
+  statusText?: string;
   cached?: boolean;
   liked?: boolean;
   disliked?: boolean;
@@ -62,11 +66,19 @@ interface LocalMessage {
   placeName?: string | null;
 }
 
+const SUGGESTION_CHIPS = [
+  'Plan a 3-day trip to Mysore',
+  'Places near Gokak',
+  'Best beaches in Goa',
+  'Weekend trip to Coorg',
+  '3-day Hampi heritage trip',
+];
+
 const STARTER_PROMPTS = [
   {
     title: 'Goa Beach Sunset',
     prompt: 'Show me beautiful places in Goa with popular beaches, old heritage churches, and sunset spots.',
-    imageUrl: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=640&q=72',
+    imageUrl: goaLocal,
     fallbackUrl: goaLocal,
     badge: 'Beaches & Shacks',
   },
@@ -81,14 +93,16 @@ const STARTER_PROMPTS = [
     title: 'Hampi Ancient Ruins',
     prompt: 'Design a 3-day cultural heritage itinerary for exploring the majestic stone temples and ruins of Hampi.',
     imageUrl: hampiRuinsLocal,
-    fallbackUrl: jaipurLocal,
+    fallbackUrl: hampiRuinsLocal,
     badge: 'UNESCO Heritage',
   },
   {
     title: 'Mysore Royal Palace',
     prompt: 'What are the top highlights, royal palaces, and local food spots to visit in Mysore?',
-    imageUrl: 'https://images.unsplash.com/photo-1582510003544-4d00b7f74220?auto=format&fit=crop&w=640&q=72',
-    fallbackUrl: jaipurLocal,
+    imageUrl:
+      toCardThumbnailUrl(KNOWN_LANDMARK_IMAGES['mysore palace']) ||
+      KNOWN_LANDMARK_IMAGES['mysore palace'],
+    fallbackUrl: KNOWN_LANDMARK_IMAGES['mysore palace'],
     badge: 'Palaces & Culture',
   },
 ];
@@ -174,6 +188,7 @@ export function ChatPage() {
     message: string;
     canRetry: boolean;
   } | null>(null);
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const prefillSentRef = useRef<string | null>(null);
@@ -274,6 +289,7 @@ export function ChatPage() {
       role: 'assistant',
       content: '',
       streaming: true,
+      statusText: 'Searching places...',
     };
 
     const priorHistory = isRegeneration
@@ -433,6 +449,13 @@ export function ChatPage() {
         },
         {
           signal: controller.signal,
+          onStatus: (statusText) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === tempAssistantId ? { ...m, statusText } : m,
+              ),
+            );
+          },
           onMeta: (meta) => {
             if (meta.cached) {
               setMessages((prev) =>
@@ -772,10 +795,10 @@ export function ChatPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-transparent text-[#222222] dark:text-[#F8FAFC]">
-      <div className="flex-1 overflow-y-auto px-4 lg:px-6 py-6">
+      <div className="flex-1 overflow-y-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-6">
         <div className="max-w-3xl mx-auto">
           {messages.length === 0 ? (
-            <div className="py-6 lg:py-12 space-y-9">
+            <div className="py-3 sm:py-6 lg:py-10 space-y-6 sm:space-y-8">
               <motion.div
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -792,7 +815,7 @@ export function ChatPage() {
                     <BrandMark size="lg" showText={false} />
                   </div>
                 </motion.div>
-                <h1 className="text-3xl sm:text-4xl font-bold tracking-tight drop-shadow-sm">
+                <h1 className="text-2xl sm:text-4xl font-bold tracking-tight drop-shadow-sm">
                   <span className="bg-gradient-to-r from-emerald-200 via-white to-teal-300 bg-clip-text text-transparent animate-gradient-text">
                     {t('welcomeTitle')}
                   </span>
@@ -802,7 +825,24 @@ export function ChatPage() {
                 </p>
               </motion.div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Quick Suggestion Chips — horizontal scroll on mobile, wrap on desktop */}
+              <div
+                aria-label="Quick travel prompts"
+                className="flex flex-nowrap overflow-x-auto scrollbar-none gap-2 pb-1 -mx-1 px-1 md:flex-wrap md:justify-center md:overflow-visible"
+              >
+                {SUGGESTION_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => void submitMessage(chip)}
+                    className="shrink-0 whitespace-nowrap min-h-[44px] md:min-h-[36px] px-4 py-2 rounded-full text-sm md:text-xs font-medium bg-white/90 dark:bg-[#0F172A]/85 text-[#182220] dark:text-slate-100 border border-white/40 dark:border-white/15 hover:border-emerald-400/70 hover:bg-white dark:hover:bg-[#1E293B] shadow-md backdrop-blur-md transition-colors cursor-pointer"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 min-[410px]:grid-cols-2 gap-3.5 sm:gap-4">
                 {STARTER_PROMPTS.map((item, idx) => (
                   <motion.button
                     key={item.title}
@@ -817,14 +857,15 @@ export function ChatPage() {
                     whileHover={{ y: -5, scale: 1.015 }}
                     whileTap={{ scale: 0.985 }}
                     onClick={() => void submitMessage(item.prompt)}
-                    className="group text-left rounded-2xl border border-white/25 bg-white/80 dark:bg-[#0F172A]/72 backdrop-blur-xl overflow-hidden hover:border-emerald-400/70 transition-colors duration-200 shadow-xl cursor-pointer flex flex-col"
+                    className="group text-left rounded-2xl border border-white/25 bg-white/80 dark:bg-[#0F172A]/72 backdrop-blur-xl overflow-hidden hover:border-emerald-400/70 transition-colors duration-200 shadow-xl cursor-pointer flex flex-col min-w-0"
                   >
-                    <div className="relative aspect-[16/9] overflow-hidden">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden">
                       <img
                         src={item.imageUrl}
                         alt={item.title}
-                        loading="eager"
+                        loading={idx < 2 ? 'eager' : 'lazy'}
                         decoding="async"
+                        referrerPolicy="no-referrer"
                         onError={(e) => {
                           const target = e.currentTarget;
                           if (item.fallbackUrl && target.src !== item.fallbackUrl) {
@@ -835,17 +876,17 @@ export function ChatPage() {
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
                       {item.badge && (
-                        <span className="absolute bottom-2.5 left-3 text-[10px] font-semibold text-white bg-black/45 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/20">
+                        <span className="absolute bottom-2.5 left-3 text-[11px] font-semibold text-white bg-black/45 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/20">
                           {item.badge}
                         </span>
                       )}
                     </div>
-                    <div className="p-4 space-y-1 flex-1 flex flex-col justify-between">
+                    <div className="p-3.5 sm:p-4 space-y-1 flex-1 flex flex-col justify-between min-w-0">
                       <div>
                         <p className="text-sm font-semibold text-[#182220] dark:text-[#F8FAFC]">
                           {item.title}
                         </p>
-                        <p className="mt-1 text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-2">
+                        <p className="mt-1 text-sm md:text-xs text-[#4B5563] dark:text-slate-300 leading-relaxed line-clamp-2">
                           {item.prompt}
                         </p>
                       </div>
@@ -855,7 +896,7 @@ export function ChatPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-5 pb-4">
+            <div className="space-y-4 sm:space-y-5 pb-4">
               {messages.map((msg, idx) => (
                 <motion.div
                   key={msg.id}
@@ -867,27 +908,31 @@ export function ChatPage() {
                   }
                 >
                   {msg.role === 'user' ? (
-                    <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl bg-[#176B58]/95 backdrop-blur-md border border-emerald-400/25 text-white px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap shadow-lg">
+                    <div className="max-w-[88%] sm:max-w-[75%] rounded-2xl bg-[#176B58]/95 backdrop-blur-md border border-emerald-400/25 text-white px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap shadow-lg">
                       {msg.content}
                     </div>
                   ) : (
-                    <div className="w-full flex items-start gap-3">
+                    <div className="w-full flex items-start gap-2 sm:gap-3 min-w-0">
                       <div
-                        className="w-8 h-8 rounded-xl bg-white/90 dark:bg-[#0F172A]/85 backdrop-blur-md border border-white/40 dark:border-white/15 text-[#176B58] dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5 shadow-sm"
+                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-white/90 dark:bg-[#0F172A]/85 backdrop-blur-md border border-white/40 dark:border-white/15 text-[#176B58] dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5 shadow-sm"
                         aria-hidden="true"
                       >
                         <Compass className={`w-4 h-4 ${msg.streaming ? 'animate-spin' : ''}`} />
                       </div>
-                      <div className="flex-1 min-w-0 rounded-2xl bg-white/90 dark:bg-[#0F172A]/85 backdrop-blur-xl border border-white/45 dark:border-white/15 px-4 sm:px-5 py-3.5 shadow-lg space-y-2.5">
+                      <div className="flex-1 min-w-0 rounded-2xl bg-white/90 dark:bg-[#0F172A]/85 backdrop-blur-xl border border-white/45 dark:border-white/15 px-3.5 sm:px-5 py-3.5 shadow-lg space-y-2.5">
                         {msg.nearbyLoading ? (
-                          <div className="py-5 px-2 flex flex-col items-center justify-center text-center gap-2.5 text-slate-200">
-                            <Loader2 className="w-7 h-7 animate-spin text-[#176B58] dark:text-emerald-400" />
-                            <p className="text-sm font-semibold text-[#182220] dark:text-white">
-                              Searching nearby places for {msg.nearbyQuery || 'destination'}...
-                            </p>
-                            <p className="text-xs text-[#5C636A] dark:text-slate-300">
-                              Loading attractions, local food spots, and essentials
-                            </p>
+                          <div className="space-y-3 py-1" role="status" aria-live="polite">
+                            <div className="flex items-center gap-2.5 text-sm md:text-xs font-semibold text-[#176B58] dark:text-emerald-300">
+                              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                              <span>
+                                Searching places for {msg.nearbyQuery || 'destination'}...
+                              </span>
+                            </div>
+                            <div className="h-36 sm:h-44 rounded-2xl skeleton-shimmer" />
+                            <div className="grid grid-cols-1 min-[410px]:grid-cols-2 gap-3">
+                              <div className="h-28 rounded-xl skeleton-shimmer" />
+                              <div className="h-28 rounded-xl skeleton-shimmer" />
+                            </div>
                           </div>
                         ) : msg.nearbyError && !msg.nearbyData ? (
                           <div className="py-3 px-2 space-y-3">
@@ -977,7 +1022,7 @@ export function ChatPage() {
                                 />
                               </NearbyPlacesErrorBoundary>
                             )}
-                            <div className="flex items-center gap-2.5 text-xs font-medium text-[#176B58] dark:text-emerald-300">
+                            <div className="flex items-center gap-2.5 text-sm md:text-xs font-medium text-[#176B58] dark:text-emerald-300">
                               <span className="inline-flex items-center gap-1" aria-hidden="true">
                                 <span
                                   className="w-2 h-2 rounded-full bg-[#176B58] dark:bg-emerald-400 animate-typing-dot"
@@ -992,16 +1037,16 @@ export function ChatPage() {
                                   style={{ animationDelay: '320ms' }}
                                 />
                               </span>
-                              <span>TOURISTA AI is typing...</span>
+                              <span>{msg.statusText || 'Searching places...'}</span>
                             </div>
                             <div className="space-y-2">
                               <div className="h-3.5 w-3/4 rounded-md skeleton-shimmer" />
                               <div className="h-3.5 w-full rounded-md skeleton-shimmer" />
                               <div className="h-3.5 w-5/6 rounded-md skeleton-shimmer" />
                             </div>
-                            <div className="grid grid-cols-2 gap-2.5 pt-1">
-                              <div className="h-16 rounded-xl skeleton-shimmer" />
-                              <div className="h-16 rounded-xl skeleton-shimmer" />
+                            <div className="grid grid-cols-1 min-[410px]:grid-cols-2 gap-2.5 pt-1">
+                              <div className="h-20 rounded-xl skeleton-shimmer" />
+                              <div className="h-20 rounded-xl skeleton-shimmer" />
                             </div>
                           </div>
                         ) : (
@@ -1070,6 +1115,21 @@ export function ChatPage() {
                                     imageUrl: dest.imageUrl,
                                     gallery: dest.gallery,
                                   }}
+                                  onSave={(d) => {
+                                    if (!user) return;
+                                    void savePlace({
+                                      name: d.name,
+                                      location: d.location,
+                                      city: d.location,
+                                      category: d.category,
+                                      description: d.description,
+                                      bestTime: d.bestTimeToVisit,
+                                      budget: d.estimatedBudget,
+                                      imageUrl: d.imageUrl,
+                                    }).catch(() => {
+                                      // Ignore duplicate or transient save errors
+                                    });
+                                  }}
                                   onAskAbout={(d) => {
                                     void submitMessage(
                                       `Plan a 5-day customized travel itinerary and budget breakdown for ${d.name}, ${d.location}.`,
@@ -1087,11 +1147,11 @@ export function ChatPage() {
                         })()}
 
                         {!msg.streaming && msg.content && (
-                          <div className="flex flex-wrap items-center gap-3 pt-1 text-xs text-[#5C636A] dark:text-[#94A3B8]">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-3 pt-1 text-sm md:text-xs text-[#5C636A] dark:text-[#94A3B8]">
                             <button
                               type="button"
                               onClick={() => void handleCopy(msg.id, msg.content)}
-                              className="inline-flex items-center gap-1 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[44px] md:min-h-0 px-2 md:px-0 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer"
                             >
                               {copiedId === msg.id ? (
                                 <>
@@ -1109,7 +1169,7 @@ export function ChatPage() {
                             <button
                               type="button"
                               onClick={() => handleTextToSpeech(msg.id, msg.content)}
-                              className="inline-flex items-center gap-1 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[44px] md:min-h-0 px-2 md:px-0 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer"
                             >
                               {speakingId === msg.id ? (
                                 <>
@@ -1127,7 +1187,7 @@ export function ChatPage() {
                             <button
                               type="button"
                               onClick={() => handleLike(msg.id)}
-                              className={`inline-flex items-center gap-1 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer ${
+                              className={`inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer ${
                                 msg.liked ? 'text-[#176B58] font-medium' : ''
                               }`}
                               aria-label="Like response"
@@ -1138,7 +1198,7 @@ export function ChatPage() {
                             <button
                               type="button"
                               onClick={() => handleDislike(msg.id)}
-                              className={`inline-flex items-center gap-1 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer ${
+                              className={`inline-flex items-center justify-center gap-1 min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer ${
                                 msg.disliked ? 'text-[#DC2626] font-medium' : ''
                               }`}
                               aria-label="Dislike response"
@@ -1149,7 +1209,7 @@ export function ChatPage() {
                             <button
                               type="button"
                               onClick={() => void handleShare(msg.content)}
-                              className="inline-flex items-center gap-1 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[44px] md:min-h-0 px-2 md:px-0 hover:text-[#222222] dark:hover:text-[#F8FAFC] transition-colors cursor-pointer"
                               aria-label="Share response"
                             >
                               <Share2 className="w-3.5 h-3.5" />
@@ -1160,7 +1220,7 @@ export function ChatPage() {
                               <button
                                 type="button"
                                 onClick={handleRegenerate}
-                                className="inline-flex items-center gap-1 text-[#176B58] dark:text-emerald-400 hover:underline cursor-pointer"
+                                className="inline-flex items-center gap-1 min-h-[44px] md:min-h-0 px-2 md:px-0 text-[#176B58] dark:text-emerald-400 hover:underline cursor-pointer"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                                 <span>{t('regenerate')}</span>
@@ -1181,8 +1241,8 @@ export function ChatPage() {
       </div>
 
       {/* Glassmorphic Composer */}
-      <div className="border-t border-white/25 dark:border-white/10 bg-white/82 dark:bg-[#0F172A]/80 backdrop-blur-xl px-4 lg:px-6 py-3.5 shrink-0">
-        <div className="max-w-3xl mx-auto space-y-2.5">
+      <div className="border-t border-white/25 dark:border-white/10 bg-white/88 dark:bg-[#0F172A]/88 backdrop-blur-xl px-3 sm:px-4 lg:px-6 py-2.5 md:py-3.5 shrink-0">
+        <div className="max-w-3xl mx-auto space-y-2">
           {error && (
             <ErrorBanner
               title="Assistant notice"
@@ -1212,7 +1272,7 @@ export function ChatPage() {
               <button
                 type="button"
                 onClick={stopSpeechRecognition}
-                className="px-2 py-0.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                className="px-2.5 py-1 min-h-[36px] rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 {t('stop') || 'Stop'}
               </button>
@@ -1234,7 +1294,7 @@ export function ChatPage() {
                   <button
                     type="button"
                     onClick={() => void handleSpeechRecognition()}
-                    className="px-2.5 py-1 rounded-lg bg-[#176B58] hover:bg-[#135949] text-white font-semibold text-[11px] transition-colors cursor-pointer"
+                    className="px-2.5 py-1 min-h-[36px] rounded-lg bg-[#176B58] hover:bg-[#135949] text-white font-semibold text-xs transition-colors cursor-pointer"
                   >
                     Try Again
                   </button>
@@ -1243,7 +1303,7 @@ export function ChatPage() {
                   type="button"
                   onClick={() => setMicToast(null)}
                   aria-label="Dismiss microphone notice"
-                  className="p-1 rounded-md text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                  className="p-1.5 rounded-md text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1256,7 +1316,7 @@ export function ChatPage() {
               e.preventDefault();
               void submitMessage(input);
             }}
-            className="flex items-end gap-2.5 rounded-[14px] border border-[#E5E7EB]/90 dark:border-white/15 bg-white/95 dark:bg-[#1E293B]/90 focus-within:border-[#176B58] focus-within:ring-2 focus-within:ring-[#176B58]/20 px-3.5 py-2.5 shadow-sm transition-all"
+            className="flex items-end gap-2 rounded-[14px] border border-[#E5E7EB]/90 dark:border-white/15 bg-white/95 dark:bg-[#1E293B]/90 focus-within:border-[#176B58] focus-within:ring-2 focus-within:ring-[#176B58]/20 px-3 py-2 md:px-3.5 md:py-2.5 shadow-sm transition-all"
           >
             <textarea
               value={input}
@@ -1266,14 +1326,26 @@ export function ChatPage() {
               rows={1}
               maxLength={TOKENS.limits.messageMax}
               aria-label="Travel assistant prompt"
-              className="flex-1 bg-transparent text-sm text-[#222222] dark:text-[#F8FAFC] placeholder:text-[#5C636A]/80 dark:placeholder:text-[#94A3B8] resize-none focus:outline-none max-h-36 py-1.5 leading-relaxed"
+              className={`flex-1 min-w-0 bg-transparent text-base md:text-sm text-[#222222] dark:text-[#F8FAFC] placeholder:text-[#5C636A]/80 dark:placeholder:text-[#94A3B8] placeholder:truncate resize-none focus:outline-none max-h-32 py-2 md:py-1.5 leading-relaxed ${
+                !input ? 'whitespace-nowrap overflow-hidden' : ''
+              }`}
             />
+
+            <button
+              type="button"
+              onClick={() => setPhotoModalOpen(true)}
+              aria-label="Identify place from photo"
+              title="Identify Place from Photo"
+              className="min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center p-2 rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:bg-white dark:hover:bg-[#334155] hover:text-[#176B58] dark:hover:text-emerald-400 transition-colors cursor-pointer shrink-0"
+            >
+              <Camera className="w-4 h-4" />
+            </button>
 
             <button
               type="button"
               onClick={() => void handleSpeechRecognition()}
               aria-label={isListening ? 'Stop voice dictation' : 'Voice dictation'}
-              className={`p-2 rounded-lg transition-colors cursor-pointer ${
+              className={`min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 flex items-center justify-center p-2 rounded-lg transition-colors cursor-pointer shrink-0 ${
                 isListening
                   ? 'bg-[#DC2626] text-white animate-pulse'
                   : 'text-[#5C636A] dark:text-[#94A3B8] hover:bg-white dark:hover:bg-[#334155] hover:text-[#222222] dark:hover:text-[#F8FAFC]'
@@ -1307,7 +1379,7 @@ export function ChatPage() {
             )}
           </form>
 
-          <div className="flex items-center justify-between text-[11px] text-[#5C636A] dark:text-[#94A3B8] px-1">
+          <div className="hidden md:flex items-center justify-between text-[11px] text-[#5C636A] dark:text-[#94A3B8] px-1">
             <span>
               Press Enter to send · Shift + Enter for new line
             </span>
@@ -1317,6 +1389,12 @@ export function ChatPage() {
           </div>
         </div>
       </div>
+
+      <PhotoToPlaceModal
+        open={photoModalOpen}
+        onClose={() => setPhotoModalOpen(false)}
+        onAskTourista={(prompt) => void submitMessage(prompt, false, true)}
+      />
     </div>
   );
 }

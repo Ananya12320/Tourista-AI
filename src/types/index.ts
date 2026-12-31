@@ -56,6 +56,44 @@ export interface ChatMessage {
   createdAt?: unknown;
 }
 
+export type CrowdLevel = 'Low' | 'Medium' | 'High';
+
+export interface ItineraryActivity {
+  timeSlot: string;
+  title: string;
+  category: string;
+  isOutdoor: boolean;
+  estimatedCost: number;
+  notes?: string;
+  source?: 'Tourista Database' | 'AI suggestion';
+}
+
+export interface DayWeather {
+  date: string;
+  dayNumber: number;
+  tempMaxC: number;
+  tempMinC: number;
+  rainChance: number;
+  condition: string;
+  weatherKind: 'sunny' | 'partly-cloudy' | 'cloudy' | 'rain' | 'storm' | 'hot';
+  source: 'open-meteo' | 'seasonal-estimate';
+  sourceLabel: string;
+  alert: {
+    type: 'rain' | 'extreme-heat';
+    message: string;
+  } | null;
+}
+
+export interface ItineraryDay {
+  dayNumber: number;
+  date?: string;
+  theme: string;
+  activities: ItineraryActivity[];
+  estimatedDayCost: number;
+  weatherReplanned?: boolean;
+  replanNote?: string;
+}
+
 export interface Trip {
   id: string;
   ownerId: string;
@@ -66,8 +104,83 @@ export interface Trip {
   estimatedBudget?: number;
   currency: CurrencyCode;
   status: TripStatus;
+  itinerary?: ItineraryDay[];
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export interface SavedPlace {
+  id: string;
+  ownerId: string;
+  name: string;
+  location: string;
+  city?: string;
+  category: string;
+  notes?: string;
+  imageUrl?: string;
+  isHiddenGem?: boolean;
+  crowdLevel?: CrowdLevel;
+  bestTimeToVisit?: string;
+  localTip?: string;
+  distanceKm?: number;
+  createdAt?: unknown;
+}
+
+export interface PhotoMatchCandidate {
+  placeName: string;
+  city: string;
+  reason: string;
+  confidence: number;
+}
+
+export interface PhotoIdentificationResult {
+  id?: string;
+  placeName: string;
+  city: string;
+  state: string;
+  confidence: number;
+  category: string;
+  shortHistory: string;
+  bestTimeToVisit: string;
+  entryFee: string;
+  timings: string;
+  tips: string;
+  sourceLabel: 'Source: Tourista Database' | 'AI identified';
+  matchedFromDb: boolean;
+  imageUrl?: string;
+  needsClearerPhoto: boolean;
+  possibleMatches: PhotoMatchCandidate[];
+  nearbyPlaces: { name: string; category?: string; distanceKm?: number | null; crowdLevel?: CrowdLevel; imageUrl?: string }[];
+  nearbyFood: { name: string; famousFood?: string; costForTwoInr?: string; diet?: string }[];
+  nearbyHotels: { name: string; note?: string }[];
+  hiddenGems: { name: string; distanceKm?: number; crowdLevel?: CrowdLevel; localTip?: string; bestTimeToVisit?: string; imageUrl?: string }[];
+}
+
+export interface PhotoHistoryEntry {
+  id: string;
+  ownerId: string;
+  placeName: string;
+  city: string;
+  state?: string;
+  confidence: number;
+  category: string;
+  sourceLabel: 'Source: Tourista Database' | 'AI identified';
+  imageUrl?: string;
+  shortHistory?: string;
+  bestTimeToVisit?: string;
+  entryFee?: string;
+  timings?: string;
+  tips?: string;
+  createdAt?: string;
+}
+
+export interface AdminCheckpointItem {
+  id: 'photo-to-place' | 'hidden-gems' | 'weather-replanning';
+  title: string;
+  status: 'pass' | 'warn' | 'fail';
+  summary: string;
+  details: string[];
+  checkedAt: string;
 }
 
 export type ModuleStageStatus = 'ready' | 'foundation';

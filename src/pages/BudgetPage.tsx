@@ -113,14 +113,14 @@ export function BudgetPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 lg:px-8 py-8">
-      <div className="max-w-5xl mx-auto space-y-8">
+    <div className="flex-1 overflow-y-auto px-3.5 sm:px-4 lg:px-8 py-5 sm:py-8">
+      <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-[#222222]">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#222222] dark:text-[#F8FAFC]">
               Smart Budget Planner
             </h1>
-            <p className="mt-1 text-sm text-[#5C636A]">
+            <p className="mt-1 text-sm text-[#5C636A] dark:text-[#94A3B8]">
               Estimate, compare, and fine-tune trip expenses across accommodation, dining, and transit.
             </p>
           </div>
@@ -129,13 +129,14 @@ export function BudgetPage() {
             size="md"
             leftIcon={<MessageSquare className="w-4 h-4" />}
             onClick={handleDiscussWithAI}
+            className="w-full sm:w-auto shrink-0"
           >
             Optimize with AI Assistant
           </Button>
         </div>
 
         {/* Inputs */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 bg-[#F7F7F7] p-5 rounded-[14px] border border-[#E5E7EB]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 bg-[#F7F7F7] dark:bg-[#1E293B] p-4 sm:p-5 rounded-[14px] border border-[#E5E7EB] dark:border-[#334155]">
           <Input
             label="Destination"
             value={destination}
@@ -183,42 +184,42 @@ export function BudgetPage() {
         </div>
 
         {/* Summary Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-          <div className="border border-[#E5E7EB] rounded-[14px] bg-white p-6 space-y-2 shadow-xs">
-            <p className="text-xs font-medium text-[#5C636A]">Total Estimated Expenses</p>
-            <p className="text-2xl font-semibold text-[#222222] tabular-nums">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+          <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-5 sm:p-6 space-y-2 shadow-xs">
+            <p className="text-xs font-medium text-[#5C636A] dark:text-[#94A3B8]">Total Estimated Expenses</p>
+            <p className="text-2xl font-semibold text-[#222222] dark:text-[#F8FAFC] tabular-nums">
               {formatCurrency(calculated.total, currency)}
             </p>
-            <p className="text-[11px] text-[#5C636A]">
+            <p className="text-xs text-[#5C636A] dark:text-[#94A3B8]">
               * Estimates based on {tier} tier for {durationDays} days.
             </p>
           </div>
 
-          <div className="border border-[#E5E7EB] rounded-[14px] bg-white p-6 space-y-2 shadow-xs">
-            <p className="text-xs font-medium text-[#5C636A]">Cost Per Traveller</p>
-            <p className="text-2xl font-semibold text-[#176B58] tabular-nums">
+          <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-5 sm:p-6 space-y-2 shadow-xs">
+            <p className="text-xs font-medium text-[#5C636A] dark:text-[#94A3B8]">Cost Per Traveller</p>
+            <p className="text-2xl font-semibold text-[#176B58] dark:text-emerald-400 tabular-nums">
               {formatCurrency(calculated.perPerson, currency)}
             </p>
-            <p className="text-[11px] text-[#5C636A]">
+            <p className="text-xs text-[#5C636A] dark:text-[#94A3B8]">
               Divided equally among {travellers} travellers.
             </p>
           </div>
 
-          <div className="border border-[#E5E7EB] rounded-[14px] bg-white p-6 space-y-2 shadow-xs">
-            <p className="text-xs font-medium text-[#5C636A]">Daily Estimated Expenses</p>
-            <p className="text-2xl font-semibold text-[#222222] tabular-nums">
+          <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-5 sm:p-6 space-y-2 shadow-xs">
+            <p className="text-xs font-medium text-[#5C636A] dark:text-[#94A3B8]">Daily Estimated Expenses</p>
+            <p className="text-2xl font-semibold text-[#222222] dark:text-[#F8FAFC] tabular-nums">
               {formatCurrency(calculated.perDay, currency)} / day
             </p>
-            <p className="text-[11px] text-[#5C636A]">
+            <p className="text-xs text-[#5C636A] dark:text-[#94A3B8]">
               Average burn rate across the trip duration.
             </p>
           </div>
         </div>
 
         {/* Category Breakdown */}
-        <div className="border border-[#E5E7EB] rounded-[14px] bg-white p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-[#222222]">
+        <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-5 sm:p-6 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold text-[#222222] dark:text-[#F8FAFC]">
               Category Breakdown
             </h2>
             {customExpenses && (
@@ -233,15 +234,15 @@ export function BudgetPage() {
               const pct = calculated.total > 0 ? (cat.amount / calculated.total) * 100 : 0;
               return (
                 <div key={cat.id} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="font-medium text-[#222222]">{cat.label}</span>
-                    <span className="tabular-nums font-semibold text-[#222222]">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-medium text-[#222222] dark:text-[#F8FAFC] min-w-0 truncate">{cat.label}</span>
+                    <span className="tabular-nums font-semibold text-[#222222] dark:text-[#F8FAFC] shrink-0">
                       {formatCurrency(cat.amount, currency)} ({Math.round(pct)}%)
                     </span>
                   </div>
-                  <div className="h-2 w-full bg-[#F7F7F7] rounded-full overflow-hidden">
+                  <div className="h-2 w-full bg-[#F7F7F7] dark:bg-[#0F172A] rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-[#176B58] rounded-full transition-all duration-300"
+                      className="h-full bg-[#176B58] dark:bg-emerald-500 rounded-full transition-all duration-300"
                       style={{ width: `${Math.min(100, pct)}%` }}
                     />
                   </div>

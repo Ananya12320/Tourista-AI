@@ -4,7 +4,6 @@ import coorgWaterfallLocal from '../../assets/images/dest_coorg_waterfall_179855
 import hampiRuinsLocal from '../../assets/images/dest_hampi_ruins_1798551987662.jpg';
 import coorgLocal from '../../assets/images/dest_coorg_1798455069229.jpg';
 import manaliLocal from '../../assets/images/dest_manali_1798455070661.jpg';
-import jaipurLocal from '../../assets/images/dest_jaipur_1798455070334.jpg';
 
 export interface SlideItem {
   id: string;
@@ -19,7 +18,7 @@ export const HERO_SLIDES: SlideItem[] = [
     id: 'goa',
     title: 'Goa Beach',
     region: 'Arabian Sea Coast',
-    url: 'https://images.unsplash.com/photo-1512343879784-a960bf40e7f2?auto=format&fit=crop&w=1440&q=72',
+    url: goaLocal,
     fallbackUrl: goaLocal,
   },
   {
@@ -34,27 +33,29 @@ export const HERO_SLIDES: SlideItem[] = [
     title: 'Hampi Ruins',
     region: 'UNESCO Heritage, Karnataka',
     url: hampiRuinsLocal,
-    fallbackUrl: jaipurLocal,
+    fallbackUrl: hampiRuinsLocal,
   },
   {
     id: 'mysore',
     title: 'Mysore Palace',
     region: 'Royal Heritage, Karnataka',
-    url: 'https://images.unsplash.com/photo-1582510003544-4d00b7f74220?auto=format&fit=crop&w=1440&q=72',
-    fallbackUrl: jaipurLocal,
+    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Mysore_Palace_Morning.jpg/960px-Mysore_Palace_Morning.jpg',
+    fallbackUrl:
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a4/Mysore_Palace_Morning.jpg/960px-Mysore_Palace_Morning.jpg',
   },
   {
     id: 'kerala',
     title: 'Kerala Backwaters',
     region: 'Alleppey Lagoons',
-    url: 'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=1440&q=72',
-    fallbackUrl: coorgLocal,
+    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ee/House_Boat_DSW.jpg/960px-House_Boat_DSW.jpg',
+    fallbackUrl:
+      'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ee/House_Boat_DSW.jpg/960px-House_Boat_DSW.jpg',
   },
   {
     id: 'himalayas',
-    title: 'Himalayan Peaks',
+    title: 'Manali & Himalayas',
     region: 'Northern India',
-    url: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1440&q=72',
+    url: manaliLocal,
     fallbackUrl: manaliLocal,
   },
 ];
@@ -72,10 +73,10 @@ export function BackgroundSlideshow({
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    // Preload compressed Unsplash images in the background so transitions never flicker
     HERO_SLIDES.forEach((slide) => {
       const img = new Image();
       img.decoding = 'async';
+      img.referrerPolicy = 'no-referrer';
       img.onerror = () => {
         setFailedIds((prev) => (prev[slide.id] ? prev : { ...prev, [slide.id]: true }));
       };
@@ -113,6 +114,7 @@ export function BackgroundSlideshow({
               alt=""
               loading={index === 0 ? 'eager' : 'lazy'}
               decoding="async"
+              referrerPolicy="no-referrer"
               onError={() => {
                 if (!failedIds[slide.id]) {
                   setFailedIds((prev) => ({ ...prev, [slide.id]: true }));

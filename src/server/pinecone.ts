@@ -12,10 +12,17 @@ import {
   extractSearchHitIds,
   normalizeMongoPlaceDocument,
 } from './pineconeHelpers.js';
+import {
+  isValidPlaceImageUrl,
+  lookupKnownPlaceImageUrl,
+  resolveDirectPlaceImageUrl,
+} from '../utils/placeImages.js';
+import { resolvePlaceImageUrl } from './placeImages.js';
 
 const DEFAULT_NAMESPACE = '__default__';
 const UPSERT_BATCH_SIZE = 96;
-const PINECONE_TIMEOUT_MS = 6000;
+const PINECONE_TIMEOUT_MS = 2500;
+const SEARCH_HARD_TIMEOUT_MS = 3000;
 const PINECONE_WRITE_TIMEOUT_MS = 15000;
 
 interface CachedIndexMeta {
@@ -218,20 +225,117 @@ export async function checkPineconeHealth(): Promise<PineconeHealthStatus> {
   }
 }
 
+let seedSyncedThisProcess = false;
+
 export async function ensureSeedPlacesInMongo(
   placesCol: Collection<Document>,
+  forceSync = false,
 ): Promise<void> {
-  const count = await placesCol.countDocuments();
-  if (count > 0) return;
+  if (seedSyncedThisProcess && !forceSync) {
+    return;
+  }
 
   const now = new Date();
-  await placesCol.insertMany(
+  await placesCol.bulkWrite(
     DEFAULT_SEED_PLACES.map((place) => ({
-      ...place,
-      createdAt: now,
-      updatedAt: now,
+      updateOne: {
+        filter: { slug: place.slug },
+        update: {
+          $set: {
+            name: place.name,
+            city: place.city,
+            type: place.type,
+            description: place.description,
+            bestTime: place.bestTime,
+            bestTimeToVisit: place.bestTimeToVisit ?? place.bestTime,
+            bestSeason: place.bestSeason ?? place.bestTime,
+            budget: place.budget,
+            country: place.country,
+            location: place.location,
+            imageUrl: place.imageUrl,
+            popularActivities: place.popularActivities,
+            isHiddenGem: place.isHiddenGem ?? false,
+            crowdLevel: place.crowdLevel ?? (place.isHiddenGem ? 'Low' : 'High'),
+            localTip: place.localTip ?? '',
+            distanceKm: typeof place.distanceKm === 'number' ? place.distanceKm : 0,
+            isIndoor: place.isIndoor ?? false,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            slug: place.slug,
+            createdAt: now,
+          },
+        },
+        upsert: true,
+      },
     })),
+    { ordered: false },
   );
+
+  seedSyncedThisProcess = true;
+}
+
+export async function listCatalogPlacesFromMongo(): Promise<NormalizedPlace[]> {
+  try {
+    const { db } = await connectToDatabase();
+    const { places } = getCollections(db);
+    await ensureSeedPlacesInMongo(places);
+    const docs = await places.find({}).limit(100).toArray();
+    const results: NormalizedPlace[] = [];
+    for (const raw of docs) {
+      const normalized = normalizeMongoPlaceDocument(raw as Record<string, unknown>);
+      if (!normalized) continue;
+      const directImage = resolveDirectPlaceImageUrl(
+        normalized.name,
+        normalized.imageUrl,
+        normalized.city,
+      );
+      results.push({
+        ...normalized,
+        ...(directImage ? { imageUrl: directImage } : {}),
+      });
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+async function repairCollectionImages(
+  col: Collection<Document>,
+  limit: number,
+): Promise<number> {
+  const docs = await col.find({}).limit(limit).toArray();
+  let updatedCount = 0;
+
+  for (const doc of docs) {
+    const name = typeof doc.name === 'string' ? doc.name.trim() : '';
+    if (!name) continue;
+    const city =
+      typeof doc.city === 'string'
+        ? doc.city.trim()
+        : typeof doc.location === 'string'
+          ? doc.location.trim()
+          : '';
+    const existing = typeof doc.imageUrl === 'string' ? doc.imageUrl.trim() : '';
+    const known = lookupKnownPlaceImageUrl(name, city);
+    const needsUpdate = !isValidPlaceImageUrl(existing) || (Boolean(known) && existing !== known);
+
+    if (!needsUpdate) continue;
+
+    const resolved = await resolvePlaceImageUrl(name, city, isValidPlaceImageUrl(existing) ? existing : null);
+    const nextUrl = resolved ?? '';
+
+    if (nextUrl !== existing) {
+      await col.updateOne(
+        { _id: doc._id },
+        { $set: { imageUrl: nextUrl, updatedAt: new Date() } },
+      );
+      updatedCount += 1;
+    }
+  }
+
+  return updatedCount;
 }
 
 export async function getMongoPlacesCount(): Promise<number> {
@@ -289,13 +393,19 @@ async function upsertPineconeDocumentsOrRecords(
 
 export async function syncAllMongoPlacesToPinecone(): Promise<{
   syncedCount: number;
+  updatedImagesCount: number;
   indexName: string;
 }> {
   const { client, indexName } = getPineconeClient();
   const { db } = await connectToDatabase();
   const { places, savedPlaces } = getCollections(db);
 
-  await ensureSeedPlacesInMongo(places);
+  await ensureSeedPlacesInMongo(places, true);
+  const [repairedPlaces, repairedSaved] = await Promise.all([
+    repairCollectionImages(places, 250),
+    repairCollectionImages(savedPlaces, 200),
+  ]);
+  const updatedImagesCount = repairedPlaces + repairedSaved;
 
   const [placeDocs, savedDocs] = await Promise.all([
     places.find({}).toArray(),
@@ -314,7 +424,7 @@ export async function syncAllMongoPlacesToPinecone(): Promise<{
   }
 
   if (records.length === 0) {
-    return { syncedCount: 0, indexName };
+    return { syncedCount: 0, updatedImagesCount, indexName };
   }
 
   const meta = await resolveIndexMeta(client, indexName);
@@ -325,6 +435,7 @@ export async function syncAllMongoPlacesToPinecone(): Promise<{
 
   return {
     syncedCount: records.length,
+    updatedImagesCount,
     indexName,
   };
 }
@@ -459,65 +570,277 @@ export async function searchPlacesWithPineconeOrFallback(
     return { source: 'none', places: [] };
   }
 
-  const { apiKey, indexName } = getPineconeConfig();
-  if (apiKey && indexName) {
-    try {
-      const { client } = getPineconeClient();
-      const meta = await resolveIndexMeta(client, indexName);
-      const index = client.index<PineconePlaceRecord>({
-        name: indexName,
-        host: meta.host,
-        namespace: DEFAULT_NAMESPACE,
-      });
+  const runSearch = async (): Promise<{
+    source: 'pinecone' | 'mongodb-fallback' | 'none';
+    places: NormalizedPlace[];
+  }> => {
+    const { apiKey, indexName } = getPineconeConfig();
+    if (apiKey && indexName) {
+      try {
+        const { client } = getPineconeClient();
+        const meta = await resolveIndexMeta(client, indexName);
+        const index = client.index<PineconePlaceRecord>({
+          name: indexName,
+          host: meta.host,
+          namespace: DEFAULT_NAMESPACE,
+        });
 
-      let response: unknown;
-      if (meta.mode === 'documents') {
-        response = await withTimeout(
-          index.documents.search({
-            scoreBy: [{ type: 'embed', field: meta.embedField, query: trimmed }],
-            topK,
-            includeFields: ['name', 'city', 'type'],
-          }),
-          PINECONE_TIMEOUT_MS,
-          'Pinecone documents.search',
-        );
-      } else {
-        response = await withTimeout(
-          index.searchRecords({
-            query: {
-              inputs: { text: trimmed },
+        let response: unknown;
+        if (meta.mode === 'documents') {
+          response = await withTimeout(
+            index.documents.search({
+              scoreBy: [{ type: 'embed', field: meta.embedField, query: trimmed }],
               topK,
-            },
-            fields: ['name', 'city', 'type', 'chunk_text'],
-          }),
-          PINECONE_TIMEOUT_MS,
-          'Pinecone searchRecords',
+              includeFields: ['name', 'city', 'type'],
+            }),
+            PINECONE_TIMEOUT_MS,
+            'Pinecone documents.search',
+          );
+        } else {
+          response = await withTimeout(
+            index.searchRecords({
+              query: {
+                inputs: { text: trimmed },
+                topK,
+              },
+              fields: ['name', 'city', 'type', 'chunk_text'],
+            }),
+            PINECONE_TIMEOUT_MS,
+            'Pinecone searchRecords',
+          );
+        }
+
+        const ids = extractSearchHitIds(response);
+        if (ids.length > 0) {
+          const docs = await withTimeout(
+            fetchMongoPlacesByIds(ids),
+            PINECONE_TIMEOUT_MS,
+            'MongoDB fetchMongoPlacesByIds',
+          );
+          if (docs.length > 0) {
+            return { source: 'pinecone', places: docs };
+          }
+        }
+      } catch (err) {
+        console.warn(
+          '[Pinecone] Search failed, falling back to MongoDB search:',
+          sanitizePineconeError(err),
         );
       }
+    }
 
-      const ids = extractSearchHitIds(response);
-      if (ids.length > 0) {
-        const docs = await fetchMongoPlacesByIds(ids);
-        if (docs.length > 0) {
-          return { source: 'pinecone', places: docs };
-        }
+    try {
+      const fallbackDocs = await withTimeout(
+        searchPlacesInMongoFallback(trimmed, topK),
+        PINECONE_TIMEOUT_MS,
+        'MongoDB fallback search',
+      );
+      if (fallbackDocs.length > 0) {
+        return { source: 'mongodb-fallback', places: fallbackDocs };
       }
     } catch (err) {
-      console.warn(
-        '[Pinecone] Search failed, falling back to MongoDB search:',
-        sanitizePineconeError(err),
-      );
+      console.warn('[MongoDB] Fallback place search skipped:', sanitizePineconeError(err));
     }
-  }
+
+    return { source: 'none', places: [] };
+  };
 
   try {
-    const fallbackDocs = await searchPlacesInMongoFallback(trimmed, topK);
-    if (fallbackDocs.length > 0) {
-      return { source: 'mongodb-fallback', places: fallbackDocs };
-    }
+    return await withTimeout(
+      runSearch(),
+      SEARCH_HARD_TIMEOUT_MS,
+      'Place search (Pinecone/MongoDB)',
+    );
   } catch (err) {
-    console.warn('[MongoDB] Fallback place search skipped:', sanitizePineconeError(err));
+    console.warn('[Search] Exceeded 3s limit, continuing with Gemini:', sanitizePineconeError(err));
+    return { source: 'none', places: [] };
+  }
+}
+
+export async function listHiddenGemsFromMongo(options?: {
+  city?: string;
+  maxDistanceKm?: number;
+  crowdLevel?: string;
+}): Promise<NormalizedPlace[]> {
+  const maxDistanceKm = options?.maxDistanceKm ?? 10;
+  const cityFilter = options?.city?.trim().toLowerCase() || '';
+  const crowdFilter = options?.crowdLevel?.trim().toLowerCase() || '';
+
+  const seedFallback = (): NormalizedPlace[] =>
+    DEFAULT_SEED_PLACES.filter((p) => {
+      if (!p.isHiddenGem) return false;
+      if (typeof p.distanceKm === 'number' && p.distanceKm > maxDistanceKm) return false;
+      if (cityFilter) {
+        const hay = `${p.city} ${p.location} ${p.name}`.toLowerCase();
+        if (!hay.includes(cityFilter)) return false;
+      }
+      if (crowdFilter && (p.crowdLevel || 'Low').toLowerCase() !== crowdFilter) return false;
+      return true;
+    }).map((p) => ({
+      mongoId: p.slug,
+      name: p.name,
+      city: p.city,
+      type: p.type,
+      description: p.description,
+      bestTime: p.bestTime,
+      bestTimeToVisit: p.bestTimeToVisit ?? p.bestTime,
+      bestSeason: p.bestSeason ?? p.bestTime,
+      budget: p.budget,
+      country: p.country,
+      location: p.location,
+      imageUrl: p.imageUrl,
+      popularActivities: p.popularActivities,
+      isHiddenGem: true,
+      crowdLevel: p.crowdLevel ?? 'Low',
+      localTip: p.localTip,
+      distanceKm: p.distanceKm,
+      isIndoor: p.isIndoor,
+    }));
+
+  try {
+    const { db } = await connectToDatabase();
+    const { places } = getCollections(db);
+    await ensureSeedPlacesInMongo(places);
+
+    const filter: Document = { isHiddenGem: true };
+    if (cityFilter) {
+      const rx = new RegExp(escapeRegexLiteral(cityFilter), 'i');
+      filter.$or = [{ city: rx }, { location: rx }, { name: rx }];
+    }
+    const docs = await withTimeout(
+      places.find(filter).limit(50).toArray(),
+      PINECONE_TIMEOUT_MS,
+      'MongoDB listHiddenGems',
+    );
+    const results: NormalizedPlace[] = [];
+    for (const raw of docs) {
+      const norm = normalizeMongoPlaceDocument(raw as Record<string, unknown>);
+      if (!norm) continue;
+      if (typeof norm.distanceKm === 'number' && norm.distanceKm > maxDistanceKm) continue;
+      if (crowdFilter && (norm.crowdLevel || '').toLowerCase() !== crowdFilter) continue;
+      const directImage = resolveDirectPlaceImageUrl(norm.name, norm.imageUrl, norm.city);
+      results.push({ ...norm, ...(directImage ? { imageUrl: directImage } : {}) });
+    }
+    return results.length > 0 ? results : seedFallback();
+  } catch {
+    return seedFallback();
+  }
+}
+
+export async function listIndoorAlternativesFromMongo(cityOrDest: string): Promise<NormalizedPlace[]> {
+  const clean = cityOrDest.trim().toLowerCase();
+  const seedMatches = DEFAULT_SEED_PLACES.filter((p) => {
+    if (!p.isIndoor) return false;
+    if (!clean) return true;
+    const hay = `${p.city} ${p.location} ${p.name}`.toLowerCase();
+    return (
+      hay.includes(clean) ||
+      (clean.includes('mysur') && hay.includes('mysor')) ||
+      (clean.includes('bangal') && hay.includes('bengal')) ||
+      (clean.includes('kodag') && hay.includes('coorg'))
+    );
+  }).map((p) => ({
+    mongoId: p.slug,
+    name: p.name,
+    city: p.city,
+    type: p.type,
+    description: p.description,
+    bestTime: p.bestTime,
+    bestTimeToVisit: p.bestTimeToVisit ?? p.bestTime,
+    budget: p.budget,
+    country: p.country,
+    location: p.location,
+    imageUrl: p.imageUrl,
+    popularActivities: p.popularActivities,
+    isHiddenGem: p.isHiddenGem,
+    crowdLevel: p.crowdLevel,
+    localTip: p.localTip,
+    distanceKm: p.distanceKm,
+    isIndoor: true,
+  }));
+
+  try {
+    const { db } = await connectToDatabase();
+    const { places } = getCollections(db);
+    await ensureSeedPlacesInMongo(places);
+    const docs = await withTimeout(
+      places.find({ isIndoor: true }).limit(40).toArray(),
+      PINECONE_TIMEOUT_MS,
+      'MongoDB listIndoorAlternatives',
+    );
+    const matched: NormalizedPlace[] = [];
+    for (const raw of docs) {
+      const norm = normalizeMongoPlaceDocument(raw as Record<string, unknown>);
+      if (!norm) continue;
+      const hay = `${norm.city} ${norm.location || ''} ${norm.name}`.toLowerCase();
+      if (
+        !clean ||
+        hay.includes(clean) ||
+        (clean.includes('mysur') && hay.includes('mysor')) ||
+        (clean.includes('bangal') && hay.includes('bengal')) ||
+        (clean.includes('kodag') && hay.includes('coorg'))
+      ) {
+        matched.push(norm);
+      }
+    }
+    return matched.length > 0 ? matched : seedMatches;
+  } catch {
+    return seedMatches;
+  }
+}
+
+export async function findPlaceByNameInMongoOrPinecone(
+  placeName: string,
+  city?: string,
+): Promise<NormalizedPlace | null> {
+  const cleanName = placeName.trim();
+  if (!cleanName || cleanName.toLowerCase() === 'unknown') return null;
+
+  const searchSeed = (): NormalizedPlace | null => {
+    const lower = cleanName.toLowerCase();
+    const hit = DEFAULT_SEED_PLACES.find(
+      (p) =>
+        p.name.toLowerCase() === lower ||
+        p.name.toLowerCase().includes(lower) ||
+        lower.includes(p.name.toLowerCase()),
+    );
+    if (!hit) return null;
+    return {
+      mongoId: hit.slug,
+      name: hit.name,
+      city: hit.city,
+      type: hit.type,
+      description: hit.description,
+      bestTime: hit.bestTime,
+      bestTimeToVisit: hit.bestTimeToVisit ?? hit.bestTime,
+      bestSeason: hit.bestSeason ?? hit.bestTime,
+      budget: hit.budget,
+      country: hit.country,
+      location: hit.location,
+      imageUrl: hit.imageUrl,
+      popularActivities: hit.popularActivities,
+      isHiddenGem: hit.isHiddenGem,
+      crowdLevel: hit.crowdLevel,
+      localTip: hit.localTip,
+      distanceKm: hit.distanceKm,
+      isIndoor: hit.isIndoor,
+    };
+  };
+
+  try {
+    const query = city ? `${cleanName} ${city}` : cleanName;
+    const res = await searchPlacesWithPineconeOrFallback(query, 5);
+    const lowerName = cleanName.toLowerCase();
+    const exactOrClose = res.places.find(
+      (p) =>
+        p.name.toLowerCase() === lowerName ||
+        p.name.toLowerCase().includes(lowerName) ||
+        lowerName.includes(p.name.toLowerCase()),
+    );
+    if (exactOrClose) return exactOrClose;
+  } catch {
+    // Fall through to seed check
   }
 
-  return { source: 'none', places: [] };
+  return searchSeed();
 }

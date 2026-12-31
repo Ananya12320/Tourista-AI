@@ -17,13 +17,30 @@ import { checkDatabaseHealth, connectToDatabase, getCollections } from './mongod
 import {
   checkPineconeHealth,
   getMongoPlacesCount,
+  listCatalogPlacesFromMongo,
+  listHiddenGemsFromMongo,
   syncAllMongoPlacesToPinecone,
   upsertSinglePlaceToPinecone,
 } from './pinecone.js';
+import { resolvePlaceImageUrl } from './placeImages.js';
+import { fetchWeatherForecastForTrip } from './weather.js';
+import { DEFAULT_SEED_PLACES } from '../data/seedPlaces.js';
+import type { AdminCheckpointItem } from '../types/index.js';
+import {
+  ExploreFilterMode,
+  extractCityKey,
+  matchesExploreFilter,
+  normalizeCrowdLevel,
+} from '../utils/hiddenGems.js';
+import {
+  isDisallowedGenericImageUrl,
+  resolveDirectPlaceImageUrl,
+} from '../utils/placeImages.js';
 import {
   clampString,
   isValidResourceId,
   sanitizeForgotPasswordInput,
+  sanitizeItinerary,
   sanitizeLoginInput,
   sanitizeMessageRole,
   sanitizeMongoError,
@@ -615,6 +632,7 @@ export function createDbRouter(): express.Router {
         : {}),
       currency: parsed.data.currency,
       status: parsed.data.status,
+      ...(parsed.data.itinerary ? { itinerary: parsed.data.itinerary } : {}),
       createdAt: now,
       updatedAt: now,
     };
@@ -626,6 +644,52 @@ export function createDbRouter(): express.Router {
       res.status(201).json({ item: tripDoc });
     } catch (err) {
       handleRouteError(res, err, 'Unable to create trip.');
+    }
+  });
+
+  // Update user trip (e.g. accept weather-aware replanned itinerary)
+  router.patch('/trips/:id', requireSessionAuth, async (req: AuthenticatedRequest, res) => {
+    const { id } = req.params;
+    if (!isValidResourceId(id)) {
+      res.status(400).json({ error: 'Invalid trip ID.' });
+      return;
+    }
+
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const update: Record<string, unknown> = { updatedAt: new Date() };
+    if (body.itinerary !== undefined) {
+      const cleanItinerary = sanitizeItinerary(body.itinerary);
+      if (!cleanItinerary) {
+        res.status(400).json({ error: 'Invalid itinerary format.' });
+        return;
+      }
+      update.itinerary = cleanItinerary;
+    }
+    if (typeof body.estimatedBudget === 'number' && Number.isFinite(body.estimatedBudget)) {
+      update.estimatedBudget = Math.max(0, Math.min(10_000_000, body.estimatedBudget));
+    }
+    if (body.status === 'planning' || body.status === 'confirmed' || body.status === 'completed') {
+      update.status = body.status;
+    }
+
+    try {
+      const { db } = await connectToDatabase();
+      const { trips } = getCollections(db);
+      const updated = await trips.findOneAndUpdate(
+        { id, ownerId: req.authUser!.uid },
+        { $set: update },
+        { returnDocument: 'after', projection: { _id: 0 } },
+      );
+      if (!updated) {
+        res.status(404).json({ error: 'Trip not found.' });
+        return;
+      }
+      res.json({ item: updated });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to update trip.');
     }
   });
 
@@ -651,16 +715,192 @@ export function createDbRouter(): express.Router {
     }
   });
 
+  // Public MongoDB-backed places catalog with verified location-accurate imageUrl & hidden-gem filters
+  router.get('/places/catalog', async (req, res) => {
+    try {
+      const rawFilter = typeof req.query.filter === 'string' ? req.query.filter.trim().toLowerCase() : 'all';
+      const filterMode: ExploreFilterMode =
+        rawFilter === 'famous' || rawFilter === 'hidden' || rawFilter === 'low-crowd'
+          ? rawFilter
+          : 'all';
+      const cityQuery = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+      const rawMaxKm = typeof req.query.maxKm === 'string' ? Number(req.query.maxKm) : NaN;
+
+      let items = await listCatalogPlacesFromMongo();
+      if (items.length === 0) {
+        items = DEFAULT_SEED_PLACES.map((p) => ({
+          mongoId: p.slug,
+          name: p.name,
+          city: p.city,
+          type: p.type,
+          description: p.description,
+          bestTime: p.bestTime,
+          bestTimeToVisit: p.bestTimeToVisit ?? p.bestTime,
+          bestSeason: p.bestSeason ?? p.bestTime,
+          budget: p.budget,
+          country: p.country,
+          location: p.location,
+          imageUrl: p.imageUrl,
+          popularActivities: p.popularActivities,
+          isHiddenGem: p.isHiddenGem ?? false,
+          crowdLevel: p.crowdLevel ?? (p.isHiddenGem ? 'Low' : 'High'),
+          localTip: p.localTip,
+          distanceKm: p.distanceKm,
+          isIndoor: p.isIndoor,
+        }));
+      }
+
+      const cityKey = extractCityKey(cityQuery);
+      const filtered = items.filter((item) => {
+        if (!matchesExploreFilter(item, filterMode)) return false;
+        if (cityQuery) {
+          const itemKey = extractCityKey(`${item.city} ${item.location || ''}`);
+          const hay = `${item.city} ${item.location || ''} ${item.name}`.toLowerCase();
+          if (cityKey ? itemKey !== cityKey : !hay.includes(cityQuery.toLowerCase())) {
+            return false;
+          }
+        }
+        if (Number.isFinite(rawMaxKm) && typeof item.distanceKm === 'number' && item.distanceKm > rawMaxKm) {
+          return false;
+        }
+        return true;
+      });
+      res.json({ items: filtered });
+    } catch {
+      res.json({ items: [] });
+    }
+  });
+
+  // Public Hidden Gems endpoint (within maxKm, default 10 km)
+  router.get('/places/hidden-gems', async (req, res) => {
+    try {
+      const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+      const crowd = typeof req.query.crowd === 'string' ? req.query.crowd.trim() : '';
+      const parsedKm = typeof req.query.maxKm === 'string' ? Number(req.query.maxKm) : 10;
+      const maxDistanceKm = Number.isFinite(parsedKm) ? Math.max(1, Math.min(50, parsedKm)) : 10;
+      const items = await listHiddenGemsFromMongo({
+        city: city || undefined,
+        maxDistanceKm,
+        crowdLevel: crowd || undefined,
+      });
+      res.json({ items });
+    } catch {
+      res.json({ items: [] });
+    }
+  });
+
+  // Photo-to-Place history (auth-protected MongoDB persistence)
+  router.get('/photo-history', requireSessionAuth, async (req: AuthenticatedRequest, res) => {
+    try {
+      const { db } = await connectToDatabase();
+      const { photoHistory } = getCollections(db);
+      const items = await photoHistory
+        .find({ ownerId: req.authUser!.uid }, { projection: { _id: 0 } })
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .toArray();
+      res.json({ items });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to load photo identification history.');
+    }
+  });
+
+  router.post('/photo-history', requireSessionAuth, async (req: AuthenticatedRequest, res) => {
+    const body =
+      req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+        ? (req.body as Record<string, unknown>)
+        : {};
+    const placeName = clampString(body.placeName, 140);
+    if (!placeName) {
+      res.status(400).json({ error: 'Place name is required.' });
+      return;
+    }
+    const rawImg = clampString(body.imageUrl, 500);
+    const safeImg = rawImg && rawImg.startsWith('https://') && !isDisallowedGenericImageUrl(rawImg)
+      ? rawImg
+      : undefined;
+    const confidence =
+      typeof body.confidence === 'number' && Number.isFinite(body.confidence)
+        ? Math.max(0, Math.min(100, Math.round(body.confidence)))
+        : 0;
+    const sourceLabel =
+      body.sourceLabel === 'Source: Tourista Database'
+        ? 'Source: Tourista Database'
+        : 'AI identified';
+
+    const doc = {
+      id: generateId('photo'),
+      ownerId: req.authUser!.uid,
+      placeName,
+      city: clampString(body.city, 120),
+      state: clampString(body.state, 120),
+      confidence,
+      category: clampString(body.category, 80) || 'Landmark',
+      sourceLabel,
+      ...(safeImg ? { imageUrl: safeImg } : {}),
+      shortHistory: clampString(body.shortHistory, 600),
+      bestTimeToVisit: clampString(body.bestTimeToVisit, 140),
+      entryFee: clampString(body.entryFee, 120),
+      timings: clampString(body.timings, 120),
+      tips: clampString(body.tips, 400),
+      createdAt: new Date().toISOString(),
+    };
+
+    try {
+      const { db } = await connectToDatabase();
+      const { photoHistory } = getCollections(db);
+      await photoHistory.insertOne({ ...doc });
+      res.status(201).json({ item: doc });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to save identified place.');
+    }
+  });
+
+  router.delete('/photo-history/:id', requireSessionAuth, async (req: AuthenticatedRequest, res) => {
+    const { id } = req.params;
+    if (!isValidResourceId(id)) {
+      res.status(400).json({ error: 'Invalid photo history ID.' });
+      return;
+    }
+    try {
+      const { db } = await connectToDatabase();
+      const { photoHistory } = getCollections(db);
+      const result = await photoHistory.deleteOne({ id, ownerId: req.authUser!.uid });
+      if (result.deletedCount === 0) {
+        res.status(404).json({ error: 'History item not found.' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to delete photo history item.');
+    }
+  });
+
   // Saved places CRUD routes in MongoDB
   router.get('/saved-places', requireSessionAuth, async (req: AuthenticatedRequest, res) => {
     try {
       const { db } = await connectToDatabase();
       const { savedPlaces } = getCollections(db);
-      const items = await savedPlaces
+      const rawItems = await savedPlaces
         .find({ ownerId: req.authUser!.uid }, { projection: { _id: 0 } })
         .sort({ createdAt: -1 })
         .limit(100)
         .toArray();
+      const items = rawItems.map((item) => {
+        const name = typeof item.name === 'string' ? item.name : '';
+        const city =
+          typeof item.city === 'string'
+            ? item.city
+            : typeof item.location === 'string'
+              ? item.location
+              : '';
+        const rawUrl = typeof item.imageUrl === 'string' ? item.imageUrl : '';
+        const safeUrl = resolveDirectPlaceImageUrl(name, rawUrl, city) ?? '';
+        return {
+          ...item,
+          imageUrl: safeUrl,
+        };
+      });
       res.json({ items });
     } catch (err) {
       handleRouteError(res, err, 'Unable to load saved places.');
@@ -681,11 +921,27 @@ export function createDbRouter(): express.Router {
     const description = clampString(body.description, 800) || notes;
     const bestTime = clampString(body.bestTime, 120);
     const budget = clampString(body.budget, 120);
+    const requestedImageUrl = clampString(body.imageUrl, 600);
 
     if (!name) {
       res.status(400).json({ error: 'Place name is required.' });
       return;
     }
+
+    const resolvedImageUrl = await resolvePlaceImageUrl(
+      name,
+      city,
+      requestedImageUrl || null,
+    );
+
+    const crowdLevel = normalizeCrowdLevel(body.crowdLevel);
+    const isHiddenGem = body.isHiddenGem === true;
+    const bestTimeToVisit = clampString(body.bestTimeToVisit, 140) || bestTime;
+    const localTip = clampString(body.localTip, 300);
+    const distanceKm =
+      typeof body.distanceKm === 'number' && Number.isFinite(body.distanceKm)
+        ? Math.max(0, Math.min(500, body.distanceKm))
+        : undefined;
 
     const now = new Date();
     const doc = {
@@ -693,8 +949,15 @@ export function createDbRouter(): express.Router {
       ownerId: req.authUser!.uid,
       name,
       location,
+      city,
       category,
       ...(notes ? { notes } : {}),
+      ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
+      ...(isHiddenGem ? { isHiddenGem: true } : {}),
+      ...(crowdLevel ? { crowdLevel } : {}),
+      ...(bestTimeToVisit ? { bestTimeToVisit } : {}),
+      ...(localTip ? { localTip } : {}),
+      ...(distanceKm !== undefined ? { distanceKm } : {}),
       createdAt: now,
     };
 
@@ -712,6 +975,7 @@ export function createDbRouter(): express.Router {
         description,
         bestTime,
         budget,
+        ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
         ...(location ? { location } : {}),
         createdAt: now,
         updatedAt: now,
@@ -778,11 +1042,16 @@ export function createDbRouter(): express.Router {
     async (_req, res) => {
       try {
         const result = await syncAllMongoPlacesToPinecone();
+        const imageSuffix =
+          result.updatedImagesCount > 0
+            ? ` and updated ${result.updatedImagesCount} place images`
+            : '';
         res.json({
           ok: true,
           syncedCount: result.syncedCount,
+          updatedImagesCount: result.updatedImagesCount,
           indexName: result.indexName,
-          message: `Synced ${result.syncedCount} places`,
+          message: `Synced ${result.syncedCount} places${imageSuffix}`,
         });
       } catch (err) {
         const message =
@@ -790,6 +1059,107 @@ export function createDbRouter(): express.Router {
         const status = message.includes('is missing') ? 503 : 500;
         res.status(status).json({ error: message });
       }
+    },
+  );
+
+  // Admin: Feature Checkpoints Verification (Photo-to-Place, Hidden Gems, Weather-Aware Replanning)
+  router.get(
+    '/admin/checkpoints',
+    requireSessionAuth,
+    requireAdminAuth,
+    async (_req, res) => {
+      const checkedAt = new Date().toISOString();
+      const geminiReady = Boolean(
+        process.env.GEMINI_API_KEY?.trim() &&
+          process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY',
+      );
+
+      // 1. Photo-to-Place checkpoint
+      const photoCheckpoint: AdminCheckpointItem = {
+        id: 'photo-to-place',
+        title: 'Photo-to-Place Identification',
+        status: geminiReady ? 'pass' : 'warn',
+        summary: geminiReady
+          ? 'Gemini Vision backend ready with image compression, MIME allowlist, and DB citation lookup.'
+          : 'GEMINI_API_KEY missing in Secrets; upload validation and DB lookup work, live Vision requires key.',
+        details: [
+          `Backend Vision API key: ${geminiReady ? 'Configured (server-side only)' : 'Missing'}`,
+          'Allowed formats: image/jpeg, image/png, image/webp (max 2.5 MB decoded)',
+          'Low-confidence (<50%) returns top 3 possible matches',
+          'Database match citation: "Source: Tourista Database" vs "AI identified"',
+        ],
+        checkedAt,
+      };
+
+      // 2. Hidden Gems & Crowd Level checkpoint
+      const citiesToVerify = ['mysore', 'goa', 'bengaluru', 'coorg'] as const;
+      const allGems = await listHiddenGemsFromMongo({ maxDistanceKm: 10 });
+      const perCityDetails: string[] = [];
+      let allCitiesMet = true;
+      let badImages = 0;
+
+      for (const c of citiesToVerify) {
+        const matches = allGems.filter(
+          (g) => extractCityKey(`${g.city} ${g.location || ''}`) === c,
+        );
+        if (matches.length < 3) allCitiesMet = false;
+        perCityDetails.push(`${c[0].toUpperCase()}${c.slice(1)}: ${matches.length} hidden gems (≤10 km)`);
+        for (const m of matches) {
+          if (!m.imageUrl || isDisallowedGenericImageUrl(m.imageUrl)) {
+            badImages += 1;
+          }
+        }
+      }
+
+      const hiddenCheckpoint: AdminCheckpointItem = {
+        id: 'hidden-gems',
+        title: 'Hidden Gems & Crowd Level',
+        status: allCitiesMet && badImages === 0 ? 'pass' : 'warn',
+        summary:
+          allCitiesMet && badImages === 0
+            ? `All 4 core cities have ≥3 hidden gems with verified photos (${allGems.length} total).`
+            : `Hidden gems check found ${badImages} invalid image URL(s) or fewer than 3 gems in a city.`,
+        details: [
+          ...perCityDetails,
+          `Placeholder/Unsplash URLs detected: ${badImages}`,
+          'Crowd levels: Low (green), Medium (yellow), High (red)',
+        ],
+        checkedAt,
+      };
+
+      // 3. Weather-Aware Replanning checkpoint
+      let weatherStatus: AdminCheckpointItem['status'] = 'pass';
+      let weatherSummary = '';
+      const weatherDetails: string[] = [];
+      try {
+        const forecast = await fetchWeatherForecastForTrip({ destination: 'Mysore', days: 3 });
+        weatherStatus = forecast.days.length >= 3 ? 'pass' : 'warn';
+        weatherSummary =
+          forecast.source === 'open-meteo'
+            ? `Live Open-Meteo forecast returned ${forecast.days.length} day(s) for Mysore.`
+            : `Seasonal estimate fallback active (${forecast.days.length} day(s) for Mysore).`;
+        weatherDetails.push(`Data source: ${forecast.sourceLabel}`);
+        weatherDetails.push('Rain alert threshold: >60% precipitation chance');
+        weatherDetails.push('Extreme heat threshold: ≥36°C');
+        weatherDetails.push(`Gemini indoor replanning: ${geminiReady ? 'Live AI + DB' : 'MongoDB indoor swap fallback'}`);
+      } catch (err) {
+        weatherStatus = 'fail';
+        weatherSummary = err instanceof Error ? err.message : 'Weather checkpoint failed.';
+      }
+
+      const weatherCheckpoint: AdminCheckpointItem = {
+        id: 'weather-replanning',
+        title: 'Weather-Aware Replanning',
+        status: weatherStatus,
+        summary: weatherSummary,
+        details: weatherDetails,
+        checkedAt,
+      };
+
+      res.json({
+        ok: true,
+        checkpoints: [photoCheckpoint, hiddenCheckpoint, weatherCheckpoint],
+      });
     },
   );
 

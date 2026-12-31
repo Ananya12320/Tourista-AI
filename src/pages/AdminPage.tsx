@@ -21,10 +21,11 @@ import {
   adminDeleteUserData,
   adminGetPineconeStatus,
   adminListAllUsers,
+  adminRunCheckpoints,
   adminSetUserBlockStatus,
   adminSyncPlacesToPinecone,
 } from '../services/mongoService';
-import { UserProfile } from '../types';
+import { AdminCheckpointItem, UserProfile } from '../types';
 import { Button } from '../components/ui/Button';
 import { ErrorBanner } from '../components/ui/ErrorState';
 import { PageLoader, SkeletonBlock } from '../components/ui/LoadingState';
@@ -78,6 +79,8 @@ export function AdminPage() {
   const [pineconeStatus, setPineconeStatus] = useState<PineconeStatusResponse | null>(null);
   const [pineconeLoading, setPineconeLoading] = useState(true);
   const [syncingPinecone, setSyncingPinecone] = useState(false);
+  const [checkpoints, setCheckpoints] = useState<AdminCheckpointItem[]>([]);
+  const [runningCheckpoints, setRunningCheckpoints] = useState(false);
 
   const isAdmin = Boolean(
     user && user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase(),
@@ -139,6 +142,22 @@ export function AdminPage() {
       );
     } finally {
       setSyncingPinecone(false);
+    }
+  };
+
+  const handleRunCheckpoints = async () => {
+    setRunningCheckpoints(true);
+    setError(null);
+    try {
+      const res = await adminRunCheckpoints();
+      setCheckpoints(res.checkpoints || []);
+      setNotice('Completed feature checkpoints verification.');
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to run feature checkpoints.',
+      );
+    } finally {
+      setRunningCheckpoints(false);
     }
   };
 
@@ -393,20 +412,86 @@ export function AdminPage() {
           </div>
         </div>
 
+        {/* Feature Checkpoints Verification */}
+        <div className="bg-white dark:bg-[#1E293B] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-2xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#222222] dark:text-neutral-100">
+                <ShieldCheck className="w-4 h-4 text-[#176B58] dark:text-emerald-400" />
+                <span>Feature Checkpoints Verification</span>
+              </div>
+              <p className="text-xs text-[#5C636A] dark:text-neutral-400">
+                Run live server checks for Photo-to-Place, Hidden Gems &amp; Crowd Level, and Weather-Aware Replanning.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={runningCheckpoints}
+              disabled={runningCheckpoints}
+              leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${runningCheckpoints ? 'animate-spin' : ''}`} />}
+              onClick={() => void handleRunCheckpoints()}
+              className="w-full sm:w-auto shrink-0"
+            >
+              Run All Checkpoints
+            </Button>
+          </div>
+
+          {checkpoints.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {checkpoints.map((cp) => (
+                <div
+                  key={cp.id}
+                  className={`rounded-xl border p-3.5 space-y-2 text-xs ${
+                    cp.status === 'pass'
+                      ? 'border-emerald-300 dark:border-emerald-800/60 bg-emerald-50/60 dark:bg-emerald-950/25'
+                      : cp.status === 'warn'
+                        ? 'border-amber-300 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25'
+                        : 'border-rose-300 dark:border-rose-800/60 bg-rose-50/60 dark:bg-rose-950/25'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#222222] dark:text-white">{cp.title}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        cp.status === 'pass'
+                          ? 'bg-emerald-600 text-white'
+                          : cp.status === 'warn'
+                            ? 'bg-amber-600 text-white'
+                            : 'bg-rose-600 text-white'
+                      }`}
+                    >
+                      {cp.status}
+                    </span>
+                  </div>
+                  <p className="text-[#5C636A] dark:text-neutral-300">{cp.summary}</p>
+                  {cp.details && cp.details.length > 0 && (
+                    <ul className="space-y-1 text-[11px] text-neutral-600 dark:text-neutral-400 list-disc pl-4">
+                      {cp.details.map((line, i) => (
+                        <li key={i}>{line}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Filter & Search Bar */}
         <div className="bg-white dark:bg-[#1E293B] border border-neutral-200 dark:border-neutral-800 rounded-2xl p-4 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-2.5 pointer-events-none" />
+            <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-3.5 md:top-2.5 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search user by name or email..."
-              className="w-full bg-neutral-50 dark:bg-neutral-800/60 text-xs sm:text-sm text-[#222222] dark:text-[#F8FAFC] pl-9 pr-3 py-2 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[#176B58] focus:ring-1 focus:ring-[#176B58]"
+              className="w-full min-h-[44px] md:min-h-0 bg-neutral-50 dark:bg-neutral-800/60 text-base md:text-sm text-[#222222] dark:text-[#F8FAFC] pl-9 pr-3 py-2 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:border-[#176B58] focus:ring-1 focus:ring-[#176B58]"
             />
           </div>
 
-          <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
+          <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto scrollbar-none">
             <span className="text-xs text-neutral-500 dark:text-neutral-400 mr-1 hidden sm:inline">
               Filter:
             </span>
@@ -421,7 +506,7 @@ export function AdminPage() {
                 key={opt.id}
                 type="button"
                 onClick={() => setFilterStatus(opt.id)}
-                className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors cursor-pointer ${
+                className={`min-h-[44px] md:min-h-0 text-xs px-3 py-1.5 rounded-lg font-medium whitespace-nowrap transition-colors cursor-pointer ${
                   filterStatus === opt.id
                     ? 'bg-[#176B58] text-white'
                     : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700'

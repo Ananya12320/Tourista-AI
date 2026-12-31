@@ -188,14 +188,14 @@ export function LoginPage() {
       <BackgroundSlideshow showCaption overlayStrength="auth" />
 
       {/* Top Header Bar */}
-      <header className="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between shrink-0">
-        <div className="bg-white/90 dark:bg-[#0F172A]/80 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/40 dark:border-white/10 shadow-sm">
-          <BrandMark size="md" />
+      <header className="relative z-10 w-full max-w-5xl mx-auto px-3 sm:px-6 h-16 sm:h-20 pt-safe flex items-center justify-between gap-2 shrink-0">
+        <div className="bg-white/90 dark:bg-[#0F172A]/80 backdrop-blur-md px-2.5 sm:px-3 py-1.5 rounded-xl border border-white/40 dark:border-white/10 shadow-sm min-w-0 shrink">
+          <BrandMark size="sm" />
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
           {/* Language Selector */}
-          <div className="flex items-center gap-1.5 bg-white dark:bg-[#1E293B] border border-neutral-200 dark:border-neutral-800 rounded-lg px-2.5 py-1 text-xs font-medium text-[#222222] dark:text-[#F8FAFC] shadow-2xs">
+          <div className="flex items-center gap-1 bg-white dark:bg-[#1E293B] border border-neutral-200 dark:border-neutral-800 rounded-lg px-2 sm:px-2.5 min-h-[44px] md:min-h-0 md:py-1 text-xs font-medium text-[#222222] dark:text-[#F8FAFC] shadow-2xs">
             <Globe className="w-3.5 h-3.5 text-[#176B58] dark:text-emerald-400 shrink-0" />
             <select
               value={language}
@@ -214,7 +214,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => setTheme('light')}
-              className={`p-1.5 rounded-md transition-colors ${
+              className={`min-w-[40px] min-h-[40px] md:min-w-0 md:min-h-0 flex items-center justify-center p-1.5 rounded-md transition-colors ${
                 theme === 'light'
                   ? 'bg-neutral-100 text-[#176B58]'
                   : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200'
@@ -227,7 +227,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => setTheme('dark')}
-              className={`p-1.5 rounded-md transition-colors ${
+              className={`min-w-[40px] min-h-[40px] md:min-w-0 md:min-h-0 flex items-center justify-center p-1.5 rounded-md transition-colors ${
                 theme === 'dark'
                   ? 'bg-neutral-800 text-emerald-400'
                   : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200'
@@ -283,7 +283,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => switchTab('login')}
-              className={`py-2 rounded-lg transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] md:min-h-0 py-2 rounded-lg transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
                 tab === 'login'
                   ? 'bg-white dark:bg-[#151D2C] text-[#176B58] dark:text-emerald-400 shadow-xs'
                   : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
@@ -295,7 +295,7 @@ export function LoginPage() {
             <button
               type="button"
               onClick={() => switchTab('register')}
-              className={`py-2 rounded-lg transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] md:min-h-0 py-2 rounded-lg transition-all text-center flex items-center justify-center gap-1.5 cursor-pointer ${
                 tab === 'register'
                   ? 'bg-white dark:bg-[#151D2C] text-[#176B58] dark:text-emerald-400 shadow-xs'
                   : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'

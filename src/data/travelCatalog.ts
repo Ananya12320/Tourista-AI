@@ -4,6 +4,9 @@ import manaliImg from '../assets/images/dest_manali_1798455070661.jpg';
 import jaipurImg from '../assets/images/dest_jaipur_1798455070334.jpg';
 import kyotoImg from '../assets/images/dest_kyoto_1798454167062.jpg';
 import amalfiImg from '../assets/images/dest_amalfi_1798454164466.jpg';
+import type { CrowdLevel } from '../types';
+import { KNOWN_LANDMARK_IMAGES } from '../utils/placeImages';
+import { DEFAULT_SEED_PLACES } from './seedPlaces';
 
 export interface GalleryPhoto {
   id: string;
@@ -35,6 +38,12 @@ export interface CatalogDestination {
   popularActivities: string[];
   imageUrl: string;
   gallery: GalleryPhoto[];
+  isHiddenGem?: boolean;
+  crowdLevel?: CrowdLevel;
+  bestSeason?: string;
+  localTip?: string;
+  distanceKm?: number;
+  isIndoor?: boolean;
   itineraryHighlights?: {
     day: number;
     title: string;
@@ -43,6 +52,167 @@ export interface CatalogDestination {
 }
 
 export const TRAVEL_CATALOG: CatalogDestination[] = [
+  {
+    id: 'mysore-palace',
+    name: 'Mysore Palace',
+    country: 'India',
+    location: 'Mysuru, Karnataka, India',
+    region: 'Asia',
+    category: 'Historical Places & Palaces',
+    badge: 'Royal Heritage',
+    description:
+      'Grand royal residence of the Wadiyar dynasty in Mysuru featuring Indo-Saracenic domes, stained glass ceilings, carved mahogany doors, and illuminated Sunday evenings.',
+    bestTimeToVisit: 'October to March',
+    estimatedBudget: '₹15,000 - ₹35,000 ($180 - $420)',
+    popularActivities: [
+      'Durbar Hall & Royal Courtyard tour',
+      'Sunday evening palace illumination',
+      'Dasara festival golden lighting',
+      'Devaraja Market heritage walk nearby',
+    ],
+    imageUrl: KNOWN_LANDMARK_IMAGES['mysore palace'],
+    gallery: [
+      {
+        id: 'mysore_palace_1',
+        url: KNOWN_LANDMARK_IMAGES['mysore palace'],
+        title: 'Mysore Palace Facade',
+        caption: 'Indo-Saracenic granite palace arches and gilded central dome in Mysuru.',
+        tag: 'Royal Architecture',
+      },
+      {
+        id: 'mysore_palace_2',
+        url: KNOWN_LANDMARK_IMAGES['jaganmohan palace'],
+        title: 'Jaganmohan Palace Art Gallery',
+        caption: 'Historic 19th-century Wadiyar palace housing classical Raja Ravi Varma paintings.',
+        tag: 'Art & Heritage',
+      },
+    ],
+    itineraryHighlights: [
+      { day: 1, title: 'Mysore Palace & Heritage Walk', attraction: 'Amba Vilas Palace' },
+      { day: 2, title: 'Chamundi Hills & Philomena’s', attraction: 'Chamundeshwari Temple' },
+      { day: 3, title: 'Mysore Zoo & Brindavan Gardens', attraction: 'KRS Musical Fountains' },
+    ],
+  },
+  {
+    id: 'chamundeshwari-temple',
+    name: 'Chamundeshwari Temple',
+    country: 'India',
+    location: 'Chamundi Hills, Mysuru, India',
+    region: 'Asia',
+    category: 'Temples & Cultural',
+    badge: 'Hilltop Sacred Shrine',
+    description:
+      'Sacred hilltop Dravidian temple dedicated to Goddess Chamundeshwari atop Chamundi Hills overlooking Mysuru, famous for its ornate gopuram and monolithic Nandi statue.',
+    bestTimeToVisit: 'October to March',
+    estimatedBudget: '₹500 - ₹3,000 ($6 - $36)',
+    popularActivities: [
+      'Climbing 1,000 stone steps up Chamundi Hill',
+      'Darshan of Goddess Chamundeshwari shrine',
+      'Giant monolithic Nandi sculpture visit',
+      'Panoramic Mysuru skyline viewpoint',
+    ],
+    imageUrl: KNOWN_LANDMARK_IMAGES['chamundeshwari temple'],
+    gallery: [
+      {
+        id: 'chamundi_1',
+        url: KNOWN_LANDMARK_IMAGES['chamundeshwari temple'],
+        title: 'Chamundeshwari Temple Gopuram',
+        caption: 'Towering sculpted Dravidian gopuram atop Chamundi Hills near Mysuru.',
+        tag: 'Hilltop Temple',
+      },
+    ],
+  },
+  {
+    id: 'brindavan-gardens',
+    name: 'Brindavan Gardens',
+    country: 'India',
+    location: 'KRS Dam, Mysuru, India',
+    region: 'Asia',
+    category: 'Coastal & Scenic',
+    badge: 'Terraced Dam Gardens',
+    description:
+      'Symmetrical terraced botanical gardens below Krishna Raja Sagara Dam across the Kaveri river, famous for illuminated evening musical fountains.',
+    bestTimeToVisit: 'August to March',
+    estimatedBudget: '₹500 - ₹2,500 ($6 - $30)',
+    popularActivities: [
+      'Evening illuminated musical fountain show',
+      'Boating on the ornamental garden lake',
+      'Walk across Krishna Raja Sagara Dam wall',
+    ],
+    imageUrl: KNOWN_LANDMARK_IMAGES['brindavan gardens'],
+    gallery: [
+      {
+        id: 'brindavan_1',
+        url: KNOWN_LANDMARK_IMAGES['brindavan gardens'],
+        title: 'Brindavan Gardens Terraces',
+        caption: 'Manicured flowerbeds and symmetrical fountains below Krishna Raja Sagara Dam.',
+        tag: 'Botanical Gardens',
+      },
+    ],
+  },
+  {
+    id: 'st-philomenas-cathedral',
+    name: "St. Philomena's Cathedral",
+    country: 'India',
+    location: 'Mysuru, Karnataka, India',
+    region: 'Asia',
+    category: 'Historical Places & Palaces',
+    badge: 'Neo-Gothic Landmark',
+    description:
+      'One of Asia’s tallest Neo-Gothic cathedrals in Mysuru featuring twin 175-foot spires, vaulted nave arches, and luminous stained-glass windows.',
+    bestTimeToVisit: 'October to March',
+    estimatedBudget: 'Free entry',
+    popularActivities: [
+      'Admiring Neo-Gothic twin spires architecture',
+      'Viewing French stained-glass windows',
+      'Exploring the subterranean relic crypt',
+    ],
+    imageUrl: KNOWN_LANDMARK_IMAGES['st philomenas cathedral'],
+    gallery: [
+      {
+        id: 'philomena_1',
+        url: KNOWN_LANDMARK_IMAGES['st philomenas cathedral'],
+        title: "St. Philomena's Twin Spires",
+        caption: 'Towering Neo-Gothic church facade and twin spires in central Mysuru.',
+        tag: 'Cathedral Heritage',
+      },
+    ],
+  },
+  {
+    id: 'mysore-zoo',
+    name: 'Mysore Zoo',
+    country: 'India',
+    location: 'Indiranagar, Mysuru, India',
+    region: 'Asia',
+    category: 'Hill Stations & Waterfalls',
+    badge: 'Historic Zoological Park',
+    description:
+      'Historic Sri Chamarajendra Zoological Gardens spanning 150+ acres near Karanji Lake, housing giraffes, elephants, white tigers, and conservation exhibits.',
+    bestTimeToVisit: 'October to March',
+    estimatedBudget: '₹300 - ₹1,500 ($4 - $18)',
+    popularActivities: [
+      'Morning walk through naturalistic habitats',
+      'Battery buggy tour across the zoo loop',
+      'Adjacent Karanji Lake aviary & boating',
+    ],
+    imageUrl: KNOWN_LANDMARK_IMAGES['mysore zoo'],
+    gallery: [
+      {
+        id: 'mysore_zoo_1',
+        url: KNOWN_LANDMARK_IMAGES['mysore zoo'],
+        title: 'Mysore Zoo Entrance',
+        caption: 'Sri Chamarajendra Zoological Gardens gate in Mysuru, Karnataka.',
+        tag: 'Wildlife & Nature',
+      },
+      {
+        id: 'karanji_lake_1',
+        url: KNOWN_LANDMARK_IMAGES['karanji lake'],
+        title: 'Karanji Lake Reserve',
+        caption: 'Tranquil birding lake and walk-through aviary bordering Mysore Zoo.',
+        tag: 'Lake & Birding',
+      },
+    ],
+  },
   {
     id: 'goa',
     name: 'Goa',
@@ -58,7 +228,7 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     descriptionHi:
       'सुनहरे रेतीले समुद्र तट, पुर्तगाली वास्तुकला, नाइटलाइफ़ और अरब सागर के तट पर मनमोहक सूर्यास्त।',
     bestTimeToVisit: 'November to February',
-    estimatedBudget: '$450 - $950 / ₹35,000 - ₹75,000',
+    estimatedBudget: '₹35,000 - ₹75,000 ($450 - $950)',
     popularActivities: [
       'Baga & Palolem Beach sunbathing',
       'Old Goa Basilica of Bom Jesus tour',
@@ -69,16 +239,16 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     gallery: [
       {
         id: 'goa_1',
-        url: goaImg,
+        url: KNOWN_LANDMARK_IMAGES['palolem beach'],
         title: 'Palolem Beach Coastline',
-        caption: 'Pristine turquoise waters lined with swaying coconut palms and seaside shacks.',
+        caption: 'Crescent bay in South Goa lined with swaying coconut palms and seaside shacks.',
         tag: 'Beach & Sunset',
       },
       {
         id: 'goa_2',
-        url: goaImg,
-        title: 'Old Goa Heritage',
-        caption: 'UNESCO World Heritage Portuguese churches with baroque 16th-century architecture.',
+        url: KNOWN_LANDMARK_IMAGES['basilica of bom jesus'],
+        title: 'Basilica of Bom Jesus, Old Goa',
+        caption: 'UNESCO World Heritage Portuguese church with baroque 16th-century stonework.',
         tag: 'Heritage & Culture',
       },
     ],
@@ -103,7 +273,7 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     descriptionHi:
       'पश्चिमी घाट का हरा-भरा हिल स्टेशन, अपनी सुगंधित कॉफी बागानों, एब्बी वॉटरफॉल और ठंडी जलवायु के लिए प्रसिद्ध।',
     bestTimeToVisit: 'October to March',
-    estimatedBudget: '$350 - $750 / ₹25,000 - ₹55,000',
+    estimatedBudget: '₹25,000 - ₹55,000 ($350 - $750)',
     popularActivities: [
       'Aromatic coffee & spice plantation walk',
       'Abbey Falls & Iruppu Falls visit',
@@ -114,16 +284,16 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     gallery: [
       {
         id: 'coorg_1',
-        url: coorgImg,
-        title: 'Misty Coffee Plantations',
-        caption: 'Endless emerald coffee estates enveloped in morning fog across Kodagu hills.',
+        url: KNOWN_LANDMARK_IMAGES['tadiandamol'],
+        title: 'Western Ghats Coffee Hills',
+        caption: 'Emerald Kodagu ridges and misty coffee estates near Tadiandamol.',
         tag: 'Nature & Coffee',
       },
       {
         id: 'coorg_2',
-        url: coorgImg,
+        url: KNOWN_LANDMARK_IMAGES['abbey falls'],
         title: 'Abbey Falls Cascade',
-        caption: 'Roaring waterfall nestled inside dense Western Ghats rainforest canopy.',
+        caption: 'Roaring waterfall tucked inside dense Western Ghats spice plantations.',
         tag: 'Waterfalls',
       },
     ],
@@ -148,7 +318,7 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     descriptionHi:
       'बर्फ से ढकी चोटियों, चीड़ के जंगलों और सोलांग घाटी में रोमांचक खेलों वाला हिमालयी स्वर्ग।',
     bestTimeToVisit: 'October to June',
-    estimatedBudget: '$400 - $900 / ₹30,000 - ₹65,000',
+    estimatedBudget: '₹30,000 - ₹65,000 ($400 - $900)',
     popularActivities: [
       'Solang Valley paragliding & snow activities',
       'Atal Tunnel & Rohtang Pass excursion',
@@ -159,17 +329,17 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     gallery: [
       {
         id: 'manali_1',
-        url: manaliImg,
+        url: KNOWN_LANDMARK_IMAGES['solang valley'],
         title: 'Solang Valley Snow Peaks',
-        caption: 'Breathtaking panoramic views of snow-dusted Himalayan peaks and pine forests.',
+        caption: 'Panoramic snow-dusted Himalayan slopes and alpine meadows in Solang Valley.',
         tag: 'Mountains & Snow',
       },
       {
         id: 'manali_2',
-        url: manaliImg,
-        title: 'Beas River Pine Valley',
-        caption: 'Glacial crystalline waters carving through cedar and pine clad slopes.',
-        tag: 'Alpine Nature',
+        url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/03/Manali_City.jpg/960px-Manali_City.jpg',
+        title: 'Manali Himalayan Town',
+        caption: 'Deodar pine hillsides and Beas river valley surrounding Manali.',
+        tag: 'Alpine Valley',
       },
     ],
     itineraryHighlights: [
@@ -193,7 +363,7 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     descriptionHi:
       'राजस्थान की ऐतिहासिक राजधानी, हवा महल, आमेर किला और राजसी महलों की जीवंत गुलाबी नगरी।',
     bestTimeToVisit: 'October to March',
-    estimatedBudget: '$450 - $850 / ₹30,000 - ₹60,000',
+    estimatedBudget: '₹30,000 - ₹60,000 ($450 - $850)',
     popularActivities: [
       'Amber Fort elephant trail & mirror palace',
       'Hawa Mahal & City Palace photography',
@@ -204,14 +374,14 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     gallery: [
       {
         id: 'jaipur_1',
-        url: jaipurImg,
-        title: 'Amber Fort & Royal Courtyard',
-        caption: 'Majestic Rajput fortress perched high on the Aravalli hills with grand courtyards.',
+        url: KNOWN_LANDMARK_IMAGES['amber fort'],
+        title: 'Amber Fort Citadel',
+        caption: 'Majestic Rajput sandstone fortress perched high on the Aravalli hills.',
         tag: 'Palaces & Forts',
       },
       {
         id: 'jaipur_2',
-        url: jaipurImg,
+        url: KNOWN_LANDMARK_IMAGES['hawa mahal'],
         title: 'Hawa Mahal Honeycomb Facade',
         caption: 'Iconic pink sandstone palace with 953 intricately carved jharokhas.',
         tag: 'Architecture',
@@ -238,7 +408,7 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     descriptionHi:
       'जापान की सांस्कृतिक राजधानी, ऐतिहासिक बौद्ध मंदिर, फुशिमी इनारी और अराशियामा बांस के उपवन।',
     bestTimeToVisit: 'March to May & October to November',
-    estimatedBudget: '$1,200 - $2,400',
+    estimatedBudget: '₹1,00,000 - ₹2,00,000 ($1,200 - $2,400)',
     popularActivities: [
       'Walking through Fushimi Inari 10,000 Torii gates',
       'Arashiyama Bamboo Grove meditation walk',
@@ -249,17 +419,17 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     gallery: [
       {
         id: 'kyoto_1',
-        url: kyotoImg,
+        url: KNOWN_LANDMARK_IMAGES['fushimi inari'],
         title: 'Fushimi Inari Torii Path',
-        caption: 'Endless vermilion torii gates winding up the sacred Mount Inari hillside.',
+        caption: 'Vermilion torii gates winding up the forested Mount Inari hillside.',
         tag: 'Temples & Shrines',
       },
       {
         id: 'kyoto_2',
-        url: kyotoImg,
-        title: 'Arashiyama Bamboo Grove',
-        caption: 'Towering green bamboo stalks swaying with the gentle Kyoto mountain breeze.',
-        tag: 'Zen Nature',
+        url: KNOWN_LANDMARK_IMAGES['kinkaku-ji'],
+        title: 'Kinkaku-ji Golden Pavilion',
+        caption: 'Gold-leaf Zen pavilion reflected across Mirror Pond in northern Kyoto.',
+        tag: 'Zen Heritage',
       },
     ],
     itineraryHighlights: [
@@ -283,7 +453,7 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     descriptionHi:
       'भूमध्यसागरीय तटीय स्वर्ग, जहां रंग-बिरंगे गांव चट्टानों से नीले समुद्र में उतरते हैं।',
     bestTimeToVisit: 'May to October',
-    estimatedBudget: '$1,800 - $3,500',
+    estimatedBudget: '₹1,50,000 - ₹2,90,000 ($1,800 - $3,500)',
     popularActivities: [
       'Positano pastel cliffside stroll & beach clubs',
       'Ravello cliff garden views at Villa Rufolo',
@@ -294,15 +464,15 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     gallery: [
       {
         id: 'amalfi_1',
-        url: amalfiImg,
+        url: KNOWN_LANDMARK_IMAGES['positano'],
         title: 'Positano Pastel Cliff Terraces',
-        caption: 'Iconic Italian coastal architecture clinging dramatically to steep sea cliffs.',
+        caption: 'Iconic Italian coastal town clinging dramatically to Tyrrhenian cliffs.',
         tag: 'Coastal & Scenic',
       },
       {
         id: 'amalfi_2',
-        url: amalfiImg,
-        title: 'Ravello Panoramic Sea Gardens',
+        url: KNOWN_LANDMARK_IMAGES['villa rufolo'],
+        title: 'Villa Rufolo Sea Gardens, Ravello',
         caption: 'Terraced Mediterranean gardens overlooking the azure Gulf of Salerno.',
         tag: 'Scenic Overlooks',
       },
@@ -314,6 +484,68 @@ export const TRAVEL_CATALOG: CatalogDestination[] = [
     ],
   },
 ];
+
+// Merge Bengaluru + all Hidden Gem entries from DEFAULT_SEED_PLACES so Explore works seamlessly offline/cold
+for (const seed of DEFAULT_SEED_PLACES) {
+  if (TRAVEL_CATALOG.some((item) => item.id === seed.slug || item.name.toLowerCase() === seed.name.toLowerCase())) {
+    const existing = TRAVEL_CATALOG.find(
+      (item) => item.id === seed.slug || item.name.toLowerCase() === seed.name.toLowerCase(),
+    );
+    if (existing) {
+      existing.isHiddenGem = seed.isHiddenGem ?? false;
+      existing.crowdLevel = seed.crowdLevel ?? (seed.isHiddenGem ? 'Low' : 'High');
+      existing.bestSeason = seed.bestSeason ?? seed.bestTime;
+      existing.localTip = seed.localTip;
+      existing.distanceKm = seed.distanceKm;
+      existing.isIndoor = seed.isIndoor;
+    }
+    continue;
+  }
+  const region: CatalogDestination['region'] =
+    seed.country === 'Italy' ? 'Europe' : 'Asia';
+  const category = (
+    [
+      'Beaches',
+      'Hill Stations & Waterfalls',
+      'Mountains & Snow',
+      'Historical Places & Palaces',
+      'Temples & Cultural',
+      'Coastal & Scenic',
+    ].includes(seed.type)
+      ? seed.type
+      : 'Coastal & Scenic'
+  ) as CatalogDestination['category'];
+
+  TRAVEL_CATALOG.push({
+    id: seed.slug,
+    name: seed.name,
+    country: seed.country,
+    location: seed.location,
+    region,
+    category,
+    badge: seed.isHiddenGem ? 'Hidden Gem' : seed.type,
+    description: seed.description,
+    bestTimeToVisit: seed.bestTimeToVisit || seed.bestTime,
+    bestSeason: seed.bestSeason || seed.bestTime,
+    estimatedBudget: seed.budget,
+    popularActivities: seed.popularActivities,
+    imageUrl: seed.imageUrl,
+    gallery: [
+      {
+        id: `${seed.slug}_1`,
+        url: seed.imageUrl,
+        title: seed.name,
+        caption: seed.description,
+        tag: seed.isHiddenGem ? 'Hidden Gem' : seed.type,
+      },
+    ],
+    isHiddenGem: seed.isHiddenGem ?? false,
+    crowdLevel: seed.crowdLevel ?? (seed.isHiddenGem ? 'Low' : 'High'),
+    localTip: seed.localTip,
+    distanceKm: seed.distanceKm,
+    isIndoor: seed.isIndoor,
+  });
+}
 
 /**
  * Checks a chat message or prompt for destination references
@@ -327,87 +559,48 @@ export function matchDestinationsFromText(text: string): CatalogDestination[] {
 
   const checks: { id: string; keywords: string[] }[] = [
     {
+      id: 'mysore-palace',
+      keywords: ['mysore palace', 'mysore', 'mysuru', 'amba vilas'],
+    },
+    {
+      id: 'chamundeshwari-temple',
+      keywords: ['chamundeshwari', 'chamundi hill'],
+    },
+    {
+      id: 'brindavan-gardens',
+      keywords: ['brindavan gardens', 'krs dam', 'krishna raja sagara'],
+    },
+    {
+      id: 'st-philomenas-cathedral',
+      keywords: ['philomena'],
+    },
+    {
+      id: 'mysore-zoo',
+      keywords: ['mysore zoo', 'karanji lake'],
+    },
+    {
       id: 'goa',
-      keywords: [
-        'goa',
-        'baga',
-        'calangute',
-        'anjuna',
-        'panaji',
-        'palolem',
-        'goan',
-        'beach',
-        'beaches',
-      ],
+      keywords: ['goa', 'baga', 'calangute', 'anjuna', 'panaji', 'palolem', 'goan'],
     },
     {
       id: 'coorg',
-      keywords: [
-        'coorg',
-        'kodagu',
-        'madikeri',
-        'abbey falls',
-        'raja seat',
-        "raja's seat",
-        'coffee plantation',
-        'waterfall',
-        'waterfalls',
-      ],
+      keywords: ['coorg', 'kodagu', 'madikeri', 'abbey falls', 'raja seat', "raja's seat"],
     },
     {
       id: 'manali',
-      keywords: [
-        'manali',
-        'solang',
-        'rohtang',
-        'himachal',
-        'snow',
-        'himalaya',
-        'himalayas',
-        'mountain',
-        'mountains',
-      ],
+      keywords: ['manali', 'solang', 'rohtang', 'himachal'],
     },
     {
       id: 'jaipur',
-      keywords: [
-        'jaipur',
-        'pink city',
-        'amber fort',
-        'hawa mahal',
-        'city palace',
-        'rajasthan',
-        'fort',
-        'forts',
-        'palace',
-        'palaces',
-        'heritage',
-      ],
+      keywords: ['jaipur', 'pink city', 'amber fort', 'hawa mahal', 'city palace', 'rajasthan'],
     },
     {
       id: 'kyoto',
-      keywords: [
-        'kyoto',
-        'fushimi inari',
-        'arashiyama',
-        'gion',
-        'japan',
-        'temple',
-        'temples',
-        'shrine',
-      ],
+      keywords: ['kyoto', 'fushimi inari', 'arashiyama', 'gion', 'kinkaku'],
     },
     {
       id: 'amalfi',
-      keywords: [
-        'amalfi',
-        'positano',
-        'ravello',
-        'capri',
-        'italy',
-        'coastal',
-        'mediterranean',
-      ],
+      keywords: ['amalfi', 'positano', 'ravello', 'capri'],
     },
   ];
 

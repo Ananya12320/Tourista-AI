@@ -1,5 +1,5 @@
 import { SUPPORTED_CURRENCIES, TOKENS, TRAVEL_STYLES } from '../config/tokens.js';
-import { CurrencyCode, MessageRole, TravelStyle, TripStatus } from '../types/index.js';
+import { CurrencyCode, ItineraryActivity, ItineraryDay, MessageRole, TravelStyle, TripStatus } from '../types/index.js';
 
 export function clampString(value: unknown, max: number): string {
   if (typeof value !== 'string') return '';
@@ -158,6 +158,62 @@ export function sanitizeUserPreferencesInput(body: unknown): {
   };
 }
 
+export function sanitizeItinerary(raw: unknown): ItineraryDay[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const days: ItineraryDay[] = [];
+  for (let i = 0; i < Math.min(raw.length, 14); i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const dayNumber =
+      typeof obj.dayNumber === 'number' && Number.isFinite(obj.dayNumber)
+        ? Math.max(1, Math.min(30, Math.round(obj.dayNumber)))
+        : i + 1;
+    const date = clampString(obj.date, 32) || undefined;
+    const theme = clampString(obj.theme, 160) || `Day ${dayNumber}`;
+    const rawActivities = Array.isArray(obj.activities) ? obj.activities : [];
+    const activities: ItineraryActivity[] = [];
+    for (let j = 0; j < Math.min(rawActivities.length, 12); j += 1) {
+      const a = rawActivities[j];
+      if (!a || typeof a !== 'object') continue;
+      const aObj = a as Record<string, unknown>;
+      const title = clampString(aObj.title, 180);
+      if (!title) continue;
+      const estimatedCost =
+        typeof aObj.estimatedCost === 'number' && Number.isFinite(aObj.estimatedCost)
+          ? Math.max(0, Math.min(5_000_000, Math.round(aObj.estimatedCost)))
+          : 0;
+      const source =
+        aObj.source === 'Tourista Database' || aObj.source === 'AI suggestion'
+          ? aObj.source
+          : undefined;
+      activities.push({
+        timeSlot: clampString(aObj.timeSlot, 40) || `Stop ${j + 1}`,
+        title,
+        category: clampString(aObj.category, 60) || 'Sightseeing',
+        isOutdoor: aObj.isOutdoor === true,
+        estimatedCost,
+        ...(clampString(aObj.notes, 240) ? { notes: clampString(aObj.notes, 240) } : {}),
+        ...(source ? { source } : {}),
+      });
+    }
+    const estimatedDayCost =
+      typeof obj.estimatedDayCost === 'number' && Number.isFinite(obj.estimatedDayCost)
+        ? Math.max(0, Math.min(10_000_000, Math.round(obj.estimatedDayCost)))
+        : activities.reduce((sum, item) => sum + item.estimatedCost, 0);
+    days.push({
+      dayNumber,
+      ...(date ? { date } : {}),
+      theme,
+      activities,
+      estimatedDayCost,
+      ...(obj.weatherReplanned === true ? { weatherReplanned: true } : {}),
+      ...(clampString(obj.replanNote, 240) ? { replanNote: clampString(obj.replanNote, 240) } : {}),
+    });
+  }
+  return days;
+}
+
 export function sanitizeTripInput(body: unknown): {
   valid: boolean;
   error?: string;
@@ -169,6 +225,7 @@ export function sanitizeTripInput(body: unknown): {
     estimatedBudget?: number;
     currency: CurrencyCode;
     status: TripStatus;
+    itinerary?: ItineraryDay[];
   };
 } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -188,6 +245,8 @@ export function sanitizeTripInput(body: unknown): {
     estimatedBudget = Math.max(0, Math.min(10_000_000, obj.estimatedBudget));
   }
 
+  const itinerary = sanitizeItinerary(obj.itinerary);
+
   return {
     valid: true,
     data: {
@@ -198,6 +257,7 @@ export function sanitizeTripInput(body: unknown): {
       estimatedBudget,
       currency: sanitizeCurrency(obj.currency),
       status: sanitizeTripStatus(obj.status),
+      ...(itinerary ? { itinerary } : {}),
     },
   };
 }

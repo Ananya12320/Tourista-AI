@@ -222,6 +222,7 @@ function safeNeed(value: unknown, defaultAvailable = true): NeedItem {
 function sanitizeImageUrl(url: unknown): string {
   const s = safeString(url, '');
   if (!s) return '';
+  if (s.toLowerCase().includes('unsplash.com')) return '';
   if (/^https:\/\//i.test(s) && !s.includes(' ')) return s;
   return '';
 }

@@ -3,6 +3,7 @@ export const FALLBACK_CHAT_MODEL = 'gemini-helium';
 export const CHAT_TIMEOUT_MS = 30_000;
 
 export type SseEvent =
+  | { type: 'status'; text: string }
   | { type: 'meta'; cached?: boolean; model?: string }
   | { type: 'place'; placeName: string | null }
   | { type: 'delta'; text: string }
@@ -124,4 +125,28 @@ export function getFriendlyAiError(rawError: unknown): string {
 export function isSimpleTravelQuestion(message: string): boolean {
   const trimmed = message.trim();
   return trimmed.length <= 160;
+}
+
+const GENERAL_NON_PLACE_PATTERN =
+  /^(hi|hii+|hello|hey|namaste|good\s+(morning|afternoon|evening|night)|thanks|thank\s+you|thx|ok|okay|sure|bye|who\s+are\s+you|what\s+can\s+you\s+do|help)\s*[!?.]*$/i;
+
+const GENERIC_TRAVEL_ADVICE_PATTERN =
+  /\b(what\s+(?:should(?:\s+(?:i|we|you))?|to)\s+pack|packing\s+list|luggage|baggage|passport|currency\s+exchange|sim\s+card|travel\s+insurance|flight\s+tips)\b/i;
+
+/**
+ * Returns true only when the user appears to ask about a place, city, destination,
+ * trip, itinerary, hotel, restaurant, or nearby attractions — avoiding extra
+ * Pinecone/MongoDB/place lookups on casual chat or general travel advice.
+ */
+export function shouldFetchPlaceOrTripContext(message: string): boolean {
+  const trimmed = message.trim();
+  if (trimmed.length < 3) return false;
+  if (GENERAL_NON_PLACE_PATTERN.test(trimmed)) return false;
+  if (
+    GENERIC_TRAVEL_ADVICE_PATTERN.test(trimmed) &&
+    !/\b(?:in|to|for|near|at|visit)\s+[A-Z][a-zA-Z]{2,}/.test(trimmed)
+  ) {
+    return false;
+  }
+  return true;
 }

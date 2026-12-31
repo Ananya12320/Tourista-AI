@@ -12,6 +12,7 @@ import {
   Globe,
   HelpCircle,
   History,
+  Home,
   LogIn,
   LogOut,
   Map,
@@ -220,10 +221,10 @@ export function AppShell({ children }: AppShellProps) {
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-2 rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:text-[#222222] dark:hover:text-[#F8FAFC] hover:bg-white dark:hover:bg-[#1E293B] transition-colors"
+            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:text-[#222222] dark:hover:text-[#F8FAFC] hover:bg-white dark:hover:bg-[#1E293B] transition-colors cursor-pointer"
             aria-label="Close navigation menu"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
       </div>
@@ -272,9 +273,10 @@ export function AppShell({ children }: AppShellProps) {
               <NavLink
                 key={mod.id}
                 to={mod.path}
+                state={mod.path === '/' ? { resetChat: Date.now() } : undefined}
                 onClick={() => setMobileOpen(false)}
                 className={[
-                  'flex items-center gap-2.5 px-2.5 h-10 rounded-lg text-sm font-medium transition-colors duration-150 whitespace-nowrap',
+                  'flex items-center gap-2.5 px-2.5 min-h-[44px] lg:min-h-0 lg:h-10 rounded-lg text-sm font-medium transition-colors duration-150 whitespace-nowrap',
                   isActive
                     ? 'bg-white dark:bg-[#1E293B] text-[#176B58] dark:text-emerald-400 border border-[#E5E7EB] dark:border-[#334155]'
                     : 'text-[#222222] dark:text-[#F8FAFC] hover:bg-white/70 dark:hover:bg-[#1E293B]/50 border border-transparent',
@@ -295,13 +297,13 @@ export function AppShell({ children }: AppShellProps) {
             <p className="text-xs font-medium text-[#5C636A] dark:text-[#94A3B8]">{t('searchChats')}</p>
           </div>
           <div className="relative px-2.5">
-            <Search className="w-3.5 h-3.5 text-[#5C636A] dark:text-[#94A3B8] absolute left-5 top-2.5 pointer-events-none" />
+            <Search className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#5C636A] dark:text-[#94A3B8] absolute left-5 top-3 lg:top-2.5 pointer-events-none" />
             <input
               type="text"
               value={chatSearch}
               onChange={(e) => setChatSearch(e.target.value)}
               placeholder={t('searchChats')}
-              className="w-full bg-white dark:bg-[#1E293B] text-[#222222] dark:text-[#F8FAFC] text-xs pl-8 pr-3 py-2 border border-[#E5E7EB] dark:border-[#334155] rounded-lg focus:outline-none focus:border-[#176B58]"
+              className="w-full min-h-[44px] lg:min-h-0 bg-white dark:bg-[#1E293B] text-[#222222] dark:text-[#F8FAFC] text-base lg:text-xs pl-9 lg:pl-8 pr-3 py-2 border border-[#E5E7EB] dark:border-[#334155] rounded-lg focus:outline-none focus:border-[#176B58]"
             />
           </div>
         </div>
@@ -394,13 +396,13 @@ export function AppShell({ children }: AppShellProps) {
                                         setEditingConvId(null);
                                     }}
                                     autoFocus
-                                    className="w-full bg-white dark:bg-[#1E293B] text-xs px-2 py-1 border border-[#176B58] rounded text-[#222222] dark:text-[#F8FAFC]"
+                                    className="w-full min-h-[44px] lg:min-h-0 bg-white dark:bg-[#1E293B] text-base lg:text-xs px-2 py-1 border border-[#176B58] rounded text-[#222222] dark:text-[#F8FAFC]"
                                   />
                                 </div>
                               ) : (
                                 <div
                                   className={[
-                                    'flex items-center justify-between gap-2 pl-2.5 pr-7 h-9 rounded-lg text-xs transition-colors',
+                                    'flex items-center justify-between gap-2 pl-2.5 pr-1.5 min-h-[44px] lg:min-h-0 lg:h-9 rounded-lg text-sm lg:text-xs transition-colors',
                                     active
                                       ? 'bg-white dark:bg-[#1E293B] text-[#176B58] dark:text-emerald-400 font-medium border border-[#E5E7EB] dark:border-[#334155]'
                                       : 'text-[#222222] dark:text-[#F8FAFC] hover:bg-white/70 dark:hover:bg-[#1E293B]/50 border border-transparent',
@@ -409,7 +411,7 @@ export function AppShell({ children }: AppShellProps) {
                                   <NavLink
                                     to={convPath}
                                     onClick={() => setMobileOpen(false)}
-                                    className="truncate flex-1"
+                                    className="truncate flex-1 py-2 lg:py-0"
                                   >
                                     {conv.title}
                                   </NavLink>
@@ -425,9 +427,9 @@ export function AppShell({ children }: AppShellProps) {
                                         );
                                       }}
                                       aria-label={`Options for ${conv.title}`}
-                                      className="p-1 rounded text-[#5C636A] dark:text-[#94A3B8] opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-[#222222] dark:hover:text-[#F8FAFC]"
+                                      className="min-w-[36px] min-h-[36px] lg:min-w-0 lg:min-h-0 p-1 flex items-center justify-center rounded text-[#5C636A] dark:text-[#94A3B8] opacity-70 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100 hover:text-[#222222] dark:hover:text-[#F8FAFC]"
                                     >
-                                      <MoreVertical className="w-3.5 h-3.5" />
+                                      <MoreVertical className="w-4 h-4 lg:w-3.5 lg:h-3.5" />
                                     </button>
 
                                     {activeMenuId === conv.id && (
@@ -466,7 +468,7 @@ export function AppShell({ children }: AppShellProps) {
       </div>
 
       {/* Bottom User Section */}
-      <div className="p-3 border-t border-[#E5E7EB] dark:border-[#334155] space-y-2 shrink-0 bg-[#F7F7F7] dark:bg-[#090D16]">
+      <div className="p-3 border-t border-[#E5E7EB] dark:border-[#334155] space-y-2 shrink-0 bg-[#F7F7F7] dark:bg-[#090D16] pb-safe">
         <div className="space-y-0.5 pb-2 border-b border-[#E5E7EB] dark:border-[#334155]">
           {ACCOUNT_MODULES.map((mod) => {
             const isActive = location.pathname.startsWith(mod.path);
@@ -477,7 +479,7 @@ export function AppShell({ children }: AppShellProps) {
                 to={mod.path}
                 onClick={() => setMobileOpen(false)}
                 className={[
-                  'flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
+                  'flex items-center gap-2.5 px-2.5 min-h-[44px] lg:min-h-0 lg:h-9 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
                   isActive
                     ? 'bg-white dark:bg-[#1E293B] text-[#176B58] dark:text-emerald-400 border border-[#E5E7EB] dark:border-[#334155]'
                     : 'text-[#222222] dark:text-[#F8FAFC] hover:bg-white/70 dark:hover:bg-[#1E293B]/50 border border-transparent',
@@ -496,7 +498,7 @@ export function AppShell({ children }: AppShellProps) {
               to="/admin"
               onClick={() => setMobileOpen(false)}
               className={[
-                'flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap mt-1',
+                'flex items-center gap-2.5 px-2.5 min-h-[44px] lg:min-h-0 lg:h-9 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap mt-1',
                 location.pathname === '/admin'
                   ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
                   : 'text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/30 border border-transparent',
@@ -522,7 +524,7 @@ export function AppShell({ children }: AppShellProps) {
               <p className="text-xs font-medium text-[#222222] dark:text-[#F8FAFC] truncate">
                 {profile?.displayName || user?.displayName || 'Traveler'}
               </p>
-              <p className="text-[10px] text-[#5C636A] dark:text-[#94A3B8] truncate">
+              <p className="text-[11px] text-[#5C636A] dark:text-[#94A3B8] truncate">
                 {user?.email || 'Guest Explorer'}
               </p>
             </div>
@@ -530,8 +532,11 @@ export function AppShell({ children }: AppShellProps) {
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              onClick={() => setHelpOpen(true)}
-              className="p-1.5 rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:text-[#222222] dark:hover:text-[#F8FAFC] hover:bg-white dark:hover:bg-[#1E293B] transition-colors"
+              onClick={() => {
+                setMobileOpen(false);
+                setHelpOpen(true);
+              }}
+              className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 p-1.5 flex items-center justify-center rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:text-[#222222] dark:hover:text-[#F8FAFC] hover:bg-white dark:hover:bg-[#1E293B] transition-colors cursor-pointer"
               aria-label="Help and support"
               title="Help & Support"
             >
@@ -540,8 +545,11 @@ export function AppShell({ children }: AppShellProps) {
             {user ? (
               <button
                 type="button"
-                onClick={() => void signOut()}
-                className="p-1.5 rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#EF4444] hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                onClick={() => {
+                  setMobileOpen(false);
+                  void signOut();
+                }}
+                className="hidden lg:flex p-1.5 rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:text-[#DC2626] dark:hover:text-[#EF4444] hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors cursor-pointer"
                 aria-label="Logout"
                 title="Log out"
               >
@@ -551,10 +559,11 @@ export function AppShell({ children }: AppShellProps) {
               <button
                 type="button"
                 onClick={() => {
+                  setMobileOpen(false);
                   setAuthModalTab('login');
                   setAuthModalOpen(true);
                 }}
-                className="p-1.5 rounded-lg text-[#176B58] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors"
+                className="hidden lg:flex p-1.5 rounded-lg text-[#176B58] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors cursor-pointer"
                 aria-label="Sign In"
                 title="Sign in"
               >
@@ -563,6 +572,38 @@ export function AppShell({ children }: AppShellProps) {
             ) : null}
           </div>
         </div>
+
+        {/* Prominent Mobile/Tablet Drawer Sign Out / Sign In Action */}
+        <div className="lg:hidden pt-1">
+          {user ? (
+            <Button
+              variant="secondary"
+              size="md"
+              fullWidth
+              leftIcon={<LogOut className="w-4 h-4 text-[#DC2626]" />}
+              onClick={() => {
+                setMobileOpen(false);
+                void signOut();
+              }}
+            >
+              {t('signOut') || 'Sign Out'}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              size="md"
+              fullWidth
+              leftIcon={<LogIn className="w-4 h-4" />}
+              onClick={() => {
+                setMobileOpen(false);
+                setAuthModalTab('login');
+                setAuthModalOpen(true);
+              }}
+            >
+              {t('signIn') || 'Sign In'}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -570,8 +611,51 @@ export function AppShell({ children }: AppShellProps) {
   const isChatRoute =
     location.pathname === '/' || location.pathname.startsWith('/chat');
 
+  const bottomNavItems = [
+    {
+      id: 'home',
+      label: 'Home',
+      path: '/',
+      active: location.pathname === '/' || location.pathname.startsWith('/chat'),
+      icon: <Home className="w-5 h-5" aria-hidden="true" />,
+      onClick: () => handleNewChat(),
+    },
+    {
+      id: 'explore',
+      label: 'Explore',
+      path: '/discover',
+      active: location.pathname.startsWith('/discover'),
+      icon: <Compass className="w-5 h-5" aria-hidden="true" />,
+      onClick: () => navigate('/discover'),
+    },
+    {
+      id: 'trips',
+      label: 'My Trips',
+      path: '/trips',
+      active: location.pathname.startsWith('/trips'),
+      icon: <Briefcase className="w-5 h-5" aria-hidden="true" />,
+      onClick: () => navigate('/trips'),
+    },
+    {
+      id: 'saved',
+      label: 'Saved',
+      path: '/saved-places',
+      active: location.pathname.startsWith('/saved-places'),
+      icon: <Bookmark className="w-5 h-5" aria-hidden="true" />,
+      onClick: () => navigate('/saved-places'),
+    },
+    {
+      id: 'profile',
+      label: 'Profile',
+      path: '/profile',
+      active: location.pathname.startsWith('/profile'),
+      icon: <UserIcon className="w-5 h-5" aria-hidden="true" />,
+      onClick: () => navigate('/profile'),
+    },
+  ];
+
   return (
-    <div className="min-h-screen h-screen flex bg-[#0B1615] text-[#222222] dark:text-[#F8FAFC] overflow-hidden relative">
+    <div className="min-h-screen min-h-[100dvh] h-[100dvh] flex bg-[#0B1615] text-[#222222] dark:text-[#F8FAFC] overflow-hidden relative">
       <BackgroundSlideshow showCaption={isChatRoute} overlayStrength="chat" />
       {/* Desktop Sidebar */}
       <aside
@@ -583,32 +667,90 @@ export function AppShell({ children }: AppShellProps) {
         <div className="w-[264px] h-full">{sidebarContent}</div>
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-[#0B1615]/55 backdrop-blur-xs"
-            onClick={() => setMobileOpen(false)}
-            aria-hidden="true"
-          />
-          <aside className="relative z-10 w-[280px] max-w-[85vw] h-full">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
+      {/* Mobile & Tablet Slide-in Left Drawer */}
+      <AnimatePresence>
+        {mobileOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 bg-[#0B1615]/60 backdrop-blur-xs"
+              onClick={() => setMobileOpen(false)}
+              aria-hidden="true"
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 w-[290px] max-w-[85vw] h-full shadow-2xl"
+              aria-label="Navigation Drawer"
+            >
+              {sidebarContent}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content Area */}
       <div
         className={[
-          'flex-1 flex flex-col min-w-0 h-full relative z-10 transition-colors',
+          'flex-1 flex flex-col min-w-0 h-full relative z-10 transition-colors pb-[calc(60px+env(safe-area-inset-bottom,0px))] md:pb-0',
           isChatRoute
             ? 'bg-transparent'
             : 'bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-md',
         ].join(' ')}
       >
+        {/* Mobile Header (< 768px): ONLY Hamburger, TOURISTA AI Title, and Language Selector */}
         <header
           className={[
-            'h-14 px-4 lg:px-6 border-b flex items-center justify-between gap-4 shrink-0 backdrop-blur-xl transition-colors',
+            'md:hidden h-14 px-2.5 pt-safe border-b flex items-center justify-between gap-2 shrink-0 backdrop-blur-xl transition-colors',
+            isChatRoute
+              ? 'bg-white/88 dark:bg-[#0F172A]/82 border-white/30 dark:border-white/10'
+              : 'bg-white/95 dark:bg-[#0F172A]/95 border-[#E5E7EB]/80 dark:border-[#334155]/80',
+          ].join(' ')}
+        >
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#222222] dark:text-[#F8FAFC] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+            aria-label="Open navigation menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleNewChat}
+            className="min-h-[44px] flex items-center justify-center min-w-0 px-1 cursor-pointer"
+            aria-label="TOURISTA AI Home"
+          >
+            <span className="font-bold text-base tracking-tight text-[#182220] dark:text-[#F8FAFC] truncate">
+              TOURISTA AI
+            </span>
+          </button>
+
+          <div className="flex items-center gap-1 bg-[#F7F7F7] dark:bg-[#1E293B] border border-[#E5E7EB] dark:border-[#334155] rounded-lg px-2 min-h-[44px] text-xs font-medium text-[#222222] dark:text-[#F8FAFC] shrink-0">
+            <Globe className="w-3.5 h-3.5 text-[#176B58] dark:text-emerald-400 shrink-0" />
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+              aria-label="Select language"
+              className="bg-transparent text-xs text-[#222222] dark:text-[#F8FAFC] focus:outline-none cursor-pointer py-1"
+            >
+              <option value="en" className="bg-white dark:bg-[#1E293B]">EN</option>
+              <option value="kn" className="bg-white dark:bg-[#1E293B]">ಕನ್ನಡ</option>
+              <option value="hi" className="bg-white dark:bg-[#1E293B]">हिन्दी</option>
+            </select>
+          </div>
+        </header>
+
+        {/* Tablet & Desktop Header (768px+): Preserved Exact Desktop Layout */}
+        <header
+          className={[
+            'hidden md:flex h-14 px-4 lg:px-6 border-b items-center justify-between gap-4 shrink-0 backdrop-blur-xl transition-colors',
             isChatRoute
               ? 'bg-white/80 dark:bg-[#0F172A]/75 border-white/30 dark:border-white/10'
               : 'bg-white/90 dark:bg-[#0F172A]/90 border-[#E5E7EB]/80 dark:border-[#334155]/80',
@@ -631,7 +773,7 @@ export function AppShell({ children }: AppShellProps) {
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:text-[#222222] dark:hover:text-[#F8FAFC] hover:bg-[#F7F7F7] dark:hover:bg-[#1E293B] transition-colors"
+              className="lg:hidden p-2 rounded-lg text-[#5C636A] dark:text-[#94A3B8] hover:text-[#222222] dark:hover:text-[#F8FAFC] hover:bg-[#F7F7F7] dark:hover:bg-[#1E293B] transition-colors cursor-pointer"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
@@ -752,6 +894,40 @@ export function AppShell({ children }: AppShellProps) {
           </AnimatePresence>
         </main>
       </div>
+
+      {/* Fixed Mobile Bottom Navigation Bar (< 768px) */}
+      <nav
+        aria-label="Mobile Bottom Navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0F172A]/95 backdrop-blur-xl border-t border-[#E5E7EB] dark:border-[#334155] pb-safe shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+      >
+        <div className="grid grid-cols-5 h-[58px]">
+          {bottomNavItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={item.onClick}
+              aria-current={item.active ? 'page' : undefined}
+              className={[
+                'flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 transition-colors cursor-pointer relative',
+                item.active
+                  ? 'text-[#176B58] dark:text-emerald-400 font-semibold'
+                  : 'text-[#5C636A] dark:text-[#94A3B8] hover:text-[#222222] dark:hover:text-[#F8FAFC] font-medium',
+              ].join(' ')}
+            >
+              {item.active && (
+                <span
+                  className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#176B58] dark:bg-emerald-400"
+                  aria-hidden="true"
+                />
+              )}
+              {item.icon}
+              <span className="text-[11px] leading-tight truncate max-w-full">
+                {item.label}
+              </span>
+            </button>
+          ))}
+        </div>
+      </nav>
 
       {/* Auth Modal */}
       <AuthModal

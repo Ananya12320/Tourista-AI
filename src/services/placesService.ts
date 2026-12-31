@@ -2,6 +2,11 @@ import {
   NearbyPlacesResult,
   sanitizeNearbyPlacesData,
 } from '../utils/nearbyPlaces';
+import {
+  CLIENT_CACHE_TTL_MS,
+  getCachedValue,
+  setCachedValue,
+} from '../utils/clientCache';
 
 export interface SearchNearbyPlacesResponse {
   found: boolean;
@@ -9,12 +14,6 @@ export interface SearchNearbyPlacesResponse {
   error?: string;
   retryable?: boolean;
 }
-
-const PLACES_CLIENT_CACHE_TTL_MS = 20 * 60 * 1000;
-const placesClientCache = new Map<
-  string,
-  { data: NearbyPlacesResult; timestamp: number }
->();
 
 export async function fetchNearbyPlaces(
   query: string,
@@ -27,9 +26,13 @@ export async function fetchNearbyPlaces(
 
   const lang = options?.language || 'en';
   const cacheKey = `${lang}::${cleanQuery.toLowerCase().replace(/\s+/g, ' ')}`;
-  const cached = placesClientCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < PLACES_CLIENT_CACHE_TTL_MS) {
-    return { found: true, data: cached.data };
+  const cached = getCachedValue<NearbyPlacesResult>(
+    'places',
+    cacheKey,
+    CLIENT_CACHE_TTL_MS,
+  );
+  if (cached) {
+    return { found: true, data: cached };
   }
 
   const controller = new AbortController();
@@ -78,11 +81,7 @@ export async function fetchNearbyPlaces(
       return { found: false };
     }
 
-    if (placesClientCache.size >= 40) {
-      const oldest = placesClientCache.keys().next().value;
-      if (oldest) placesClientCache.delete(oldest);
-    }
-    placesClientCache.set(cacheKey, { data: sanitized, timestamp: Date.now() });
+    setCachedValue<NearbyPlacesResult>('places', cacheKey, sanitized);
 
     return { found: true, data: sanitized };
   } catch (err) {

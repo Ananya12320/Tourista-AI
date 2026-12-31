@@ -1,16 +1,17 @@
 import {
   GeoCoordinates,
   PlaceCardData,
-  buildUnsplashFallbackUrl,
 } from '../utils/placeCard';
-
-const resolvedCardCache = new Map<string, PlaceCardData>();
-const cityCoordsCache = new Map<string, GeoCoordinates | null>();
+import {
+  CLIENT_CACHE_TTL_MS,
+  getCachedValue,
+  setCachedValue,
+} from '../utils/clientCache';
 
 export async function resolvePlaceCard(placeName: string): Promise<PlaceCardData> {
   const clean = placeName.trim();
   const key = clean.toLowerCase();
-  const cached = resolvedCardCache.get(key);
+  const cached = getCachedValue<PlaceCardData>('place_card', key, CLIENT_CACHE_TTL_MS);
   if (cached) return cached;
 
   const fallback: PlaceCardData = {
@@ -19,7 +20,6 @@ export async function resolvePlaceCard(placeName: string): Promise<PlaceCardData
     lat: null,
     lng: null,
     imageUrl: null,
-    unsplashUrl: buildUnsplashFallbackUrl(clean),
     summary: null,
     source: 'fallback',
   };
@@ -37,7 +37,7 @@ export async function resolvePlaceCard(placeName: string): Promise<PlaceCardData
       if (!resp.ok) return fallback;
       const json = (await resp.json()) as { found?: boolean; data?: PlaceCardData };
       if (json?.found && json.data) {
-        resolvedCardCache.set(key, json.data);
+        setCachedValue<PlaceCardData>('place_card', key, json.data);
         return json.data;
       }
       return fallback;
@@ -53,8 +53,9 @@ export async function geocodeCity(cityQuery: string): Promise<GeoCoordinates | n
   const clean = cityQuery.trim();
   if (clean.length < 2) return null;
   const key = clean.toLowerCase();
-  if (cityCoordsCache.has(key)) {
-    return cityCoordsCache.get(key) ?? null;
+  const cached = getCachedValue<{ coords: GeoCoordinates | null }>('geocode', key, CLIENT_CACHE_TTL_MS);
+  if (cached) {
+    return cached.coords;
   }
 
   try {
@@ -67,7 +68,7 @@ export async function geocodeCity(cityQuery: string): Promise<GeoCoordinates | n
       if (!resp.ok) return null;
       const json = (await resp.json()) as { found?: boolean; coords?: GeoCoordinates };
       const coords = json?.found && json.coords ? json.coords : null;
-      cityCoordsCache.set(key, coords);
+      setCachedValue<{ coords: GeoCoordinates | null }>('geocode', key, { coords });
       return coords;
     } finally {
       clearTimeout(timer);

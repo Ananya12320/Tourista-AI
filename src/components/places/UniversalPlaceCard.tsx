@@ -7,18 +7,19 @@ import {
   Utensils,
 } from 'lucide-react';
 import { geocodeCity, resolvePlaceCard } from '../../services/placeCardService';
-import {
-  getFallbackImageCategory,
-  haversineDistanceKm,
-} from '../../utils/nearbyPlaces';
+import { haversineDistanceKm } from '../../utils/nearbyPlaces';
 import {
   GeoCoordinates,
   PlaceCardData,
   buildDirectionsUrl,
-  buildUnsplashFallbackUrl,
   formatDistanceSummary,
 } from '../../utils/placeCard';
-import { LOCAL_FALLBACK_IMAGES } from '../../utils/placeImages';
+import {
+  isValidPlaceImageUrl,
+  lookupKnownPlaceImageUrl,
+  normalizeWikimediaImageUrl,
+  toCardThumbnailUrl,
+} from '../../utils/placeImages';
 
 // Shared session-level GPS state so we ask the browser once and reuse coordinates on every Place Card
 let cachedUserCoords: GeoCoordinates | null = null;
@@ -75,7 +76,7 @@ export function UniversalPlaceCard({
 }: UniversalPlaceCardProps) {
   const [cardData, setCardData] = useState<PlaceCardData | null>(null);
   const [loadingCard, setLoadingCard] = useState(true);
-  const [imgStage, setImgStage] = useState<'wiki' | 'unsplash' | 'local'>('wiki');
+  const [imgError, setImgError] = useState(false);
   const [imgLoading, setImgLoading] = useState(true);
 
   const [userCoords, setUserCoords] = useState<GeoCoordinates | null>(cachedUserCoords);
@@ -86,23 +87,18 @@ export function UniversalPlaceCard({
   const [cityLoading, setCityLoading] = useState(false);
   const [cityError, setCityError] = useState<string | null>(null);
 
-  const localFallbackUrl = useMemo(() => {
-    const category = getFallbackImageCategory(placeName);
-    return LOCAL_FALLBACK_IMAGES[category] ?? LOCAL_FALLBACK_IMAGES.city;
-  }, [placeName]);
-
   useEffect(() => {
     let active = true;
     setLoadingCard(true);
     setImgLoading(true);
-    setImgStage('wiki');
+    setImgError(false);
 
     void resolvePlaceCard(placeName)
       .then((resolved) => {
         if (!active) return;
         setCardData(resolved);
-        if (!resolved.imageUrl) {
-          setImgStage('unsplash');
+        if (!resolved.imageUrl && !lookupKnownPlaceImageUrl(placeName)) {
+          setImgLoading(false);
         }
       })
       .catch(() => {
@@ -112,12 +108,11 @@ export function UniversalPlaceCard({
           displayName: placeName,
           lat: null,
           lng: null,
-          imageUrl: null,
-          unsplashUrl: buildUnsplashFallbackUrl(placeName),
+          imageUrl: lookupKnownPlaceImageUrl(placeName),
           summary: null,
           source: 'fallback',
         });
-        setImgStage('unsplash');
+        setImgLoading(false);
       })
       .finally(() => {
         if (active) setLoadingCard(false);
@@ -154,22 +149,17 @@ export function UniversalPlaceCard({
   }, []);
 
   const currentImgSrc = useMemo(() => {
-    if (imgStage === 'wiki' && cardData?.imageUrl) return cardData.imageUrl;
-    if (imgStage === 'unsplash') {
-      return cardData?.unsplashUrl || buildUnsplashFallbackUrl(placeName);
+    const known = lookupKnownPlaceImageUrl(placeName);
+    if (known) return toCardThumbnailUrl(known);
+    if (cardData?.imageUrl && isValidPlaceImageUrl(cardData.imageUrl)) {
+      return toCardThumbnailUrl(normalizeWikimediaImageUrl(cardData.imageUrl));
     }
-    return localFallbackUrl;
-  }, [imgStage, cardData, placeName, localFallbackUrl]);
+    return null;
+  }, [cardData, placeName]);
 
   const handleImageError = () => {
-    if (imgStage === 'wiki') {
-      setImgStage('unsplash');
-    } else if (imgStage === 'unsplash') {
-      setImgStage('local');
-      setImgLoading(false);
-    } else {
-      setImgLoading(false);
-    }
+    setImgError(true);
+    setImgLoading(false);
   };
 
   const handleCitySubmit = async (e: FormEvent) => {
@@ -219,7 +209,7 @@ export function UniversalPlaceCard({
     <div className="mb-3.5 rounded-2xl overflow-hidden border border-[#E5E7EB]/80 dark:border-white/15 bg-white/95 dark:bg-[#0F172A]/95 shadow-lg">
       {/* Big Hero Image (full width, height 250px, rounded corners) */}
       <div className="relative w-full h-[250px] overflow-hidden rounded-t-2xl bg-slate-900">
-        {(loadingCard || imgLoading) && (
+        {(loadingCard || (Boolean(currentImgSrc) && !imgError && imgLoading)) && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-slate-900/75 backdrop-blur-xs text-white">
             <Loader2 className="w-7 h-7 animate-spin text-emerald-400" />
             <span className="text-xs font-medium text-slate-200">
@@ -227,16 +217,26 @@ export function UniversalPlaceCard({
             </span>
           </div>
         )}
-        <img
-          src={currentImgSrc}
-          alt={resolvedName}
-          loading="eager"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onLoad={() => setImgLoading(false)}
-          onError={handleImageError}
-          className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
-        />
+        {currentImgSrc && !imgError ? (
+          <img
+            src={currentImgSrc}
+            alt={resolvedName}
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onLoad={() => setImgLoading(false)}
+            onError={handleImageError}
+            className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center gap-2 p-6 text-center bg-gradient-to-br from-[#0F2A24] via-[#122436] to-[#0F172A]">
+            <div className="w-11 h-11 rounded-full bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center">
+              <MapPin className="w-5 h-5 text-emerald-300" />
+            </div>
+            <p className="text-base font-bold text-white line-clamp-1">{resolvedName}</p>
+            <span className="text-xs text-slate-300">Location Preview</span>
+          </div>
+        )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-transparent" />
       </div>
 
@@ -277,12 +277,12 @@ export function UniversalPlaceCard({
                   value={cityInput}
                   onChange={(e) => setCityInput(e.target.value)}
                   placeholder="e.g. Belagavi, Bengaluru, Mumbai..."
-                  className="flex-1 min-w-0 rounded-lg border border-[#E5E7EB] dark:border-white/20 bg-white dark:bg-[#1E293B] px-3 py-1.5 text-xs text-[#222222] dark:text-white placeholder:text-[#5C636A] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#176B58]"
+                  className="flex-1 min-w-0 min-h-[44px] md:min-h-0 rounded-lg border border-[#E5E7EB] dark:border-white/20 bg-white dark:bg-[#1E293B] px-3 py-1.5 text-base md:text-xs text-[#222222] dark:text-white placeholder:text-[#5C636A] dark:placeholder:text-slate-400 focus:outline-none focus:border-[#176B58]"
                 />
                 <button
                   type="submit"
                   disabled={cityLoading || !cityInput.trim()}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#176B58] hover:bg-[#125647] disabled:opacity-60 text-white transition-colors shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3.5 py-2 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold bg-[#176B58] hover:bg-[#125647] disabled:opacity-60 text-white transition-colors shrink-0 cursor-pointer"
                 >
                   {cityLoading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -302,12 +302,12 @@ export function UniversalPlaceCard({
         </div>
 
         {/* 3 Action Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+        <div className="grid grid-cols-1 min-[410px]:grid-cols-3 gap-2 pt-1">
           <a
             href={directionsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#176B58] hover:bg-[#125647] text-white transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold bg-[#176B58] hover:bg-[#125647] text-white transition-colors"
           >
             <Navigation className="w-3.5 h-3.5 shrink-0" />
             <span>Get Directions</span>
@@ -316,7 +316,7 @@ export function UniversalPlaceCard({
           <button
             type="button"
             onClick={() => onNearbyPlaces(resolvedName)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-[#E5E7EB] dark:border-white/20 bg-white dark:bg-[#1E293B] hover:bg-[#F7F7F7] dark:hover:bg-[#334155] text-[#222222] dark:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold border border-[#E5E7EB] dark:border-white/20 bg-white dark:bg-[#1E293B] hover:bg-[#F7F7F7] dark:hover:bg-[#334155] text-[#222222] dark:text-white transition-colors cursor-pointer"
           >
             <Compass className="w-3.5 h-3.5 text-[#176B58] dark:text-emerald-400 shrink-0" />
             <span>Nearby Places</span>
@@ -325,7 +325,7 @@ export function UniversalPlaceCard({
           <button
             type="button"
             onClick={() => onFoodNearMe(resolvedName)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-[#E5E7EB] dark:border-white/20 bg-white dark:bg-[#1E293B] hover:bg-[#F7F7F7] dark:hover:bg-[#334155] text-[#222222] dark:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] md:min-h-0 rounded-lg text-xs font-semibold border border-[#E5E7EB] dark:border-white/20 bg-white dark:bg-[#1E293B] hover:bg-[#F7F7F7] dark:hover:bg-[#334155] text-[#222222] dark:text-white transition-colors cursor-pointer"
           >
             <Utensils className="w-3.5 h-3.5 text-amber-500 shrink-0" />
             <span>Food Near Me</span>

@@ -9,6 +9,7 @@ import {
   isSimpleTravelQuestion,
   normalizeCacheKey,
   parseSseBuffer,
+  shouldFetchPlaceOrTripContext,
 } from './chatStream';
 
 test('uses gemini-3.5-flash-lite as primary and gemini-helium as fallback model with 30s timeout', () => {
@@ -28,20 +29,22 @@ test('normalizeCacheKey collapses whitespace and casing per language', () => {
   );
 });
 
-test('parseSseBuffer extracts complete events and keeps partial remainder', () => {
+test('parseSseBuffer extracts complete events including status and keeps partial remainder', () => {
   const chunk1 =
+    formatSseEvent({ type: 'status', text: 'Searching places...' }) +
     formatSseEvent({ type: 'meta', cached: false, model: PRIMARY_CHAT_MODEL }) +
     formatSseEvent({ type: 'delta', text: 'Hello ' }) +
     'data: {"type":"delta","te';
 
   const first = parseSseBuffer(chunk1);
-  assert.equal(first.events.length, 2);
-  assert.deepEqual(first.events[0], {
+  assert.equal(first.events.length, 3);
+  assert.deepEqual(first.events[0], { type: 'status', text: 'Searching places...' });
+  assert.deepEqual(first.events[1], {
     type: 'meta',
     cached: false,
     model: 'gemini-3.5-flash-lite',
   });
-  assert.deepEqual(first.events[1], { type: 'delta', text: 'Hello ' });
+  assert.deepEqual(first.events[2], { type: 'delta', text: 'Hello ' });
   assert.equal(first.remainder, 'data: {"type":"delta","te');
 
   const second = parseSseBuffer(
@@ -72,4 +75,12 @@ test('getFriendlyAiError maps raw errors into clear messages', () => {
 test('isSimpleTravelQuestion identifies short queries', () => {
   assert.equal(isSimpleTravelQuestion('Top 3 places in Coorg?'), true);
   assert.equal(isSimpleTravelQuestion('a'.repeat(200)), false);
+});
+
+test('shouldFetchPlaceOrTripContext skips greetings and generic non-place advice', () => {
+  assert.equal(shouldFetchPlaceOrTripContext('hi'), false);
+  assert.equal(shouldFetchPlaceOrTripContext('thank you!'), false);
+  assert.equal(shouldFetchPlaceOrTripContext('what should I pack for a trip?'), false);
+  assert.equal(shouldFetchPlaceOrTripContext('Plan a 3-day trip to Mysore'), true);
+  assert.equal(shouldFetchPlaceOrTripContext('places near Gokak'), true);
 });

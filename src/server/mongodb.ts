@@ -43,6 +43,9 @@ async function ensureIndexes(db: Db): Promise<void> {
       db.collection('savedPlaces').createIndex({ ownerId: 1, createdAt: -1 }),
       db.collection('places').createIndex({ name: 1 }),
       db.collection('places').createIndex({ slug: 1 }, { unique: true, sparse: true }),
+      db.collection('places').createIndex({ isHiddenGem: 1, city: 1 }),
+      db.collection('photoHistory').createIndex({ id: 1 }, { unique: true }),
+      db.collection('photoHistory').createIndex({ ownerId: 1, createdAt: -1 }),
     ]);
     cache.indexesEnsured = true;
   } catch (err) {
@@ -155,6 +158,7 @@ export interface MongoCollections {
   trips: Collection<Document>;
   savedPlaces: Collection<Document>;
   places: Collection<Document>;
+  photoHistory: Collection<Document>;
 }
 
 export function getCollections(db: Db): MongoCollections {
@@ -166,5 +170,6 @@ export function getCollections(db: Db): MongoCollections {
     trips: db.collection('trips'),
     savedPlaces: db.collection('savedPlaces'),
     places: db.collection('places'),
+    photoHistory: db.collection('photoHistory'),
   };
 }
