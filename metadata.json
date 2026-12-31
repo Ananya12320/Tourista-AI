@@ -1,0 +1,8 @@
+{
+  "name": " TOURISTA AI",
+  "description": "Your Personal AI Travel Companion — conversational AI travel planning, destination discovery, itineraries, and budget management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
