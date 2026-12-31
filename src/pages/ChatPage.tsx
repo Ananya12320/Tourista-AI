@@ -107,6 +107,22 @@ const STARTER_PROMPTS = [
   },
 ];
 
+function getGreetingFirstName(
+  displayName?: string | null,
+  email?: string | null,
+): string {
+  const rawName = (displayName || '').trim();
+  const withoutDomain = rawName.includes('@')
+    ? rawName.split('@')[0].trim()
+    : rawName;
+  const source = withoutDomain || (email || '').split('@')[0]?.trim() || '';
+  if (!source || source.toLowerCase() === 'traveler') return 'Traveller';
+  const firstToken = source.split(/[\s._-]+/).find(Boolean) || '';
+  const clean = firstToken.trim();
+  if (!clean) return 'Traveller';
+  return clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase();
+}
+
 function renderInlineBold(text: string) {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, idx) => {
@@ -799,6 +815,16 @@ export function ChatPage() {
         <div className="max-w-3xl mx-auto">
           {messages.length === 0 ? (
             <div className="py-3 sm:py-6 lg:py-10 space-y-6 sm:space-y-8">
+              {user && (
+                <div className="text-center space-y-0.5 px-2">
+                  <p className="text-xs sm:text-sm font-semibold tracking-wide text-emerald-200 drop-shadow-xs">
+                    Welcome to TOURISTA AI
+                  </p>
+                  <p className="text-sm sm:text-base font-medium text-white/95 drop-shadow-xs leading-snug">
+                    Hii, {getGreetingFirstName(user.displayName, user.email)} 👋{'  '}Where do you want to travel today?
+                  </p>
+                </div>
+              )}
               <motion.div
                 initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
