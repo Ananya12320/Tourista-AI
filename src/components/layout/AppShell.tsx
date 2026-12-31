@@ -22,8 +22,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  QrCode,
   Search,
   Settings,
+  Share2,
   ShieldCheck,
   Trash2,
   User as UserIcon,
@@ -44,6 +46,7 @@ import { Button } from '../ui/Button';
 import { ErrorBanner } from '../ui/ErrorState';
 import { SkeletonBlock } from '../ui/LoadingState';
 import { BackgroundSlideshow } from '../ui/BackgroundSlideshow';
+import { ShareAppModal } from '../ui/ShareAppModal';
 
 const MODULE_ICONS: Record<string, ReactNode> = {
   chat: <MessageSquare className="w-4 h-4 shrink-0" aria-hidden="true" />,
@@ -120,6 +123,7 @@ export function AppShell({ children }: AppShellProps) {
   const [editingConvId, setEditingConvId] = useState<string | null>(null);
   const [editTitleValue, setEditTitleValue] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalTab, setAuthModalTab] = useState<'login' | 'register'>('login');
 
@@ -493,6 +497,18 @@ export function AppShell({ children }: AppShellProps) {
             );
           })}
 
+          <button
+            type="button"
+            onClick={() => {
+              setMobileOpen(false);
+              setShareOpen(true);
+            }}
+            className="w-full flex items-center gap-2.5 px-2.5 min-h-[44px] lg:min-h-0 lg:h-9 rounded-lg text-sm font-medium text-[#222222] dark:text-[#F8FAFC] hover:bg-white/70 dark:hover:bg-[#1E293B]/50 border border-transparent transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Share2 className="w-4 h-4 shrink-0 text-[#5C636A] dark:text-[#94A3B8]" aria-hidden="true" />
+            <span className="truncate">Share App</span>
+          </button>
+
           {isAdmin && (
             <NavLink
               to="/admin"
@@ -732,18 +748,29 @@ export function AppShell({ children }: AppShellProps) {
             </span>
           </button>
 
-          <div className="flex items-center gap-1 bg-[#F7F7F7] dark:bg-[#1E293B] border border-[#E5E7EB] dark:border-[#334155] rounded-lg px-2 min-h-[44px] text-xs font-medium text-[#222222] dark:text-[#F8FAFC] shrink-0">
-            <Globe className="w-3.5 h-3.5 text-[#176B58] dark:text-emerald-400 shrink-0" />
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as LanguageCode)}
-              aria-label="Select language"
-              className="bg-transparent text-xs text-[#222222] dark:text-[#F8FAFC] focus:outline-none cursor-pointer py-1"
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              aria-label="Share App QR Code"
+              title="Share App / QR Code"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg bg-[#F7F7F7] dark:bg-[#1E293B] border border-[#E5E7EB] dark:border-[#334155] text-[#176B58] dark:text-emerald-400 hover:bg-neutral-200/70 dark:hover:bg-[#334155]/60 transition-colors cursor-pointer shrink-0"
             >
-              <option value="en" className="bg-white dark:bg-[#1E293B]">EN</option>
-              <option value="kn" className="bg-white dark:bg-[#1E293B]">ಕನ್ನಡ</option>
-              <option value="hi" className="bg-white dark:bg-[#1E293B]">हिन्दी</option>
-            </select>
+              <QrCode className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-1 bg-[#F7F7F7] dark:bg-[#1E293B] border border-[#E5E7EB] dark:border-[#334155] rounded-lg px-2 min-h-[44px] text-xs font-medium text-[#222222] dark:text-[#F8FAFC] shrink-0">
+              <Globe className="w-3.5 h-3.5 text-[#176B58] dark:text-emerald-400 shrink-0" />
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value as LanguageCode)}
+                aria-label="Select language"
+                className="bg-transparent text-xs text-[#222222] dark:text-[#F8FAFC] focus:outline-none cursor-pointer py-1"
+              >
+                <option value="en" className="bg-white dark:bg-[#1E293B]">EN</option>
+                <option value="kn" className="bg-white dark:bg-[#1E293B]">ಕನ್ನಡ</option>
+                <option value="hi" className="bg-white dark:bg-[#1E293B]">हिन्दी</option>
+              </select>
+            </div>
           </div>
         </header>
 
@@ -799,7 +826,16 @@ export function AppShell({ children }: AppShellProps) {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            {/* Language Selector */}
+            {/* Language Selector & Share QR */}
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              aria-label="Share App QR Code"
+              title="Share App / QR Code"
+              className="p-1.5 rounded-lg bg-[#F7F7F7] dark:bg-[#1E293B] border border-[#E5E7EB] dark:border-[#334155] text-[#176B58] dark:text-emerald-400 hover:bg-neutral-200/70 dark:hover:bg-[#334155]/60 transition-colors cursor-pointer shrink-0"
+            >
+              <QrCode className="w-4 h-4" />
+            </button>
             <div className="flex items-center gap-1.5 bg-[#F7F7F7] dark:bg-[#1E293B] border border-[#E5E7EB] dark:border-[#334155] rounded-lg px-2.5 py-1 text-xs font-medium text-[#222222] dark:text-[#F8FAFC]">
               <Globe className="w-3.5 h-3.5 text-[#176B58] dark:text-emerald-400 shrink-0" />
               <select
@@ -934,6 +970,12 @@ export function AppShell({ children }: AppShellProps) {
         isOpen={authModalOpen}
         onClose={() => setAuthModalOpen(false)}
         defaultTab={authModalTab}
+      />
+
+      {/* Share App / QR Code Modal */}
+      <ShareAppModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
       />
 
       {/* Help Modal */}

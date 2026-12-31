@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Check, LogIn, LogOut, Monitor, Moon, Settings as SettingsIcon, Sun, User as UserIcon } from 'lucide-react';
+import { Check, LogIn, LogOut, Monitor, Moon, QrCode, Settings as SettingsIcon, Sun, User as UserIcon } from 'lucide-react';
 import { SUPPORTED_CURRENCIES, TOKENS, TRAVEL_STYLES } from '../config/tokens';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme, ThemeMode } from '../contexts/ThemeContext';
@@ -8,6 +8,7 @@ import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorBanner } from '../components/ui/ErrorState';
 import { Input, Select } from '../components/ui/Input';
+import { ShareAppModal } from '../components/ui/ShareAppModal';
 
 interface ProfileSettingsPageProps {
   mode: 'profile' | 'settings';
@@ -33,6 +34,7 @@ export function ProfileSettingsPage({ mode }: ProfileSettingsPageProps) {
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -240,7 +242,33 @@ export function ProfileSettingsPage({ mode }: ProfileSettingsPageProps) {
             )}
           </div>
         )}
+
+        {isProfile && (
+          <div className="border border-[#E5E7EB] dark:border-[#334155] rounded-[14px] bg-white dark:bg-[#1E293B] p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <h2 className="text-base font-semibold">Share App</h2>
+              <p className="text-xs text-[#5C636A] dark:text-[#94A3B8]">
+                Show a QR code or copy the link to open TOURISTA AI on another phone.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="md"
+              leftIcon={<QrCode className="w-4 h-4 text-[#176B58] dark:text-emerald-400" />}
+              onClick={() => setShareOpen(true)}
+              className="w-full sm:w-auto shrink-0 min-h-[44px]"
+            >
+              Share App / QR Code
+            </Button>
+          </div>
+        )}
       </div>
+
+      <ShareAppModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+      />
     </div>
   );
 }
