@@ -1274,5 +1274,130 @@ export function createDbRouter(): express.Router {
     },
   );
 
+  // --- Ratings & Reviews (Feedback) ---
+  router.get('/feedback', async (_req, res) => {
+    try {
+      const { db } = await connectToDatabase();
+      const feedbackColl = db.collection('feedback');
+      const items = await feedbackColl
+        .find({}, { projection: { _id: 0 } })
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .toArray();
+      res.json({ ok: true, items });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to load reviews.');
+    }
+  });
+
+  router.post('/feedback', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const rating = typeof body.rating === 'number' && Number.isFinite(body.rating) ? Math.max(1, Math.min(5, Math.round(body.rating))) : 0;
+      const category = clampString(body.category, 40) || 'Overall';
+      const message = clampString(body.message, 1000);
+      const userName = clampString(body.userName, 64) || 'Traveler';
+      const userId = isValidResourceId(body.userId) ? body.userId : undefined;
+
+      if (!rating || !message) {
+        res.status(400).json({ error: 'Please provide a 1-5 star rating and review message.' });
+        return;
+      }
+
+      const { db } = await connectToDatabase();
+      const feedbackColl = db.collection('feedback');
+      const item = {
+        id: generateId('fb'),
+        userId,
+        userName,
+        rating,
+        category,
+        message,
+        createdAt: new Date().toISOString(),
+      };
+      await feedbackColl.insertOne(item);
+      res.status(201).json({ ok: true, item });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to submit review.');
+    }
+  });
+
+  // --- Support & Help (Support Tickets) ---
+  router.get('/support/tickets', requireAdminAuth, async (_req, res) => {
+    try {
+      const { db } = await connectToDatabase();
+      const ticketsColl = db.collection('supportTickets');
+      const items = await ticketsColl
+        .find({}, { projection: { _id: 0 } })
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .toArray();
+      res.json({ ok: true, items });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to load support tickets.');
+    }
+  });
+
+  router.post('/support/tickets', async (req, res) => {
+    try {
+      const body = req.body || {};
+      const subject = clampString(body.subject, 80) || 'Bug/Problem';
+      const message = clampString(body.message, 2000);
+      const userName = clampString(body.userName, 64) || 'Traveler';
+      const email = clampString(body.email, 254) || 'traveler@tourista.ai';
+      const userId = isValidResourceId(body.userId) ? body.userId : undefined;
+      const screenshotUrl = clampString(body.screenshotUrl, 1000) || undefined;
+
+      if (!message) {
+        res.status(400).json({ error: 'Please enter a message describing your problem or request.' });
+        return;
+      }
+
+      const { db } = await connectToDatabase();
+      const ticketsColl = db.collection('supportTickets');
+      const randomRef = Math.floor(1000 + Math.random() * 9000);
+      const ticketId = `T${randomRef}`;
+
+      const item = {
+        id: ticketId,
+        userId,
+        userName,
+        email,
+        subject,
+        message,
+        ...(screenshotUrl ? { screenshotUrl } : {}),
+        status: 'Open' as const,
+        createdAt: new Date().toISOString(),
+      };
+      await ticketsColl.insertOne(item);
+      res.status(201).json({ ok: true, item, reference: `Ticket #${ticketId} submitted, we will get back to you.` });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to submit support ticket.');
+    }
+  });
+
+  router.patch('/support/tickets/:id/resolve', requireAdminAuth, async (req, res) => {
+    try {
+      const ticketId = req.params.id;
+      if (!ticketId) {
+        res.status(400).json({ error: 'Invalid ticket ID.' });
+        return;
+      }
+      const { db } = await connectToDatabase();
+      const ticketsColl = db.collection('supportTickets');
+      const result = await ticketsColl.updateOne(
+        { id: ticketId },
+        { $set: { status: 'Resolved' } },
+      );
+      if (result.matchedCount === 0) {
+        res.status(404).json({ error: 'Support ticket not found.' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      handleRouteError(res, err, 'Unable to resolve support ticket.');
+    }
+  });
+
   return router;
 }

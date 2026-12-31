@@ -183,6 +183,28 @@ export interface AdminCheckpointItem {
   checkedAt: string;
 }
 
+export interface FeedbackItem {
+  id: string;
+  userId?: string;
+  userName: string;
+  rating: number;
+  category: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface SupportTicketItem {
+  id: string;
+  userId?: string;
+  userName: string;
+  email: string;
+  subject: string;
+  message: string;
+  screenshotUrl?: string;
+  status: 'Open' | 'Resolved';
+  createdAt: string;
+}
+
 export type ModuleStageStatus = 'ready' | 'foundation';
 
 export interface AppModuleMeta {

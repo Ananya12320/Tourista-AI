@@ -6,16 +6,20 @@ import { PRIMARY_MODULES } from './config/navigation';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { AboutPage } from './pages/AboutPage';
 import { AdminPage } from './pages/AdminPage';
 import { BudgetPage } from './pages/BudgetPage';
 import { ChatPage } from './pages/ChatPage';
+import { ContactPage } from './pages/ContactPage';
 import { DiscoverPage } from './pages/DiscoverPage';
+import { FeedbackPage } from './pages/FeedbackPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModuleFoundationPage } from './pages/ModuleFoundationPage';
 import { PlannerPage } from './pages/PlannerPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { SavedPlacesPage } from './pages/SavedPlacesPage';
+import { SupportPage } from './pages/SupportPage';
 import { TripsPage } from './pages/TripsPage';
 
 function getModule(id: string) {
@@ -70,6 +74,10 @@ function AuthenticatedApp() {
             path="/settings"
             element={<ProfileSettingsPage mode="settings" />}
           />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/feedback" element={<FeedbackPage />} />
+          <Route path="/support" element={<SupportPage />} />
+          <Route path="/contact" element={<ContactPage />} />
           <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -13,8 +13,11 @@ import {
   HelpCircle,
   History,
   Home,
+  Info,
+  LifeBuoy,
   LogIn,
   LogOut,
+  Mail,
   Map,
   Menu,
   MessageSquare,
@@ -27,6 +30,7 @@ import {
   Settings,
   Share2,
   ShieldCheck,
+  Star,
   Trash2,
   User as UserIcon,
   Wallet,
@@ -150,11 +154,15 @@ export function AppShell({ children }: AppShellProps) {
   const currentModule =
     location.pathname === '/admin'
       ? { id: 'admin', label: 'Admin Portal', path: '/admin', description: 'Administrator Console', stageStatus: 'ready' as const }
-      : [...PRIMARY_MODULES, ...ACCOUNT_MODULES].find((mod) =>
-          mod.path === '/'
-            ? location.pathname === '/' || location.pathname.startsWith('/chat')
-            : location.pathname.startsWith(mod.path),
-        ) ?? PRIMARY_MODULES[0];
+      : location.pathname === '/about'
+        ? { id: 'about', label: 'About TourISTA AI', path: '/about', description: 'About TOURISTA AI', stageStatus: 'ready' as const }
+        : location.pathname === '/feedback'
+          ? { id: 'feedback', label: 'Ratings & Feedback', path: '/feedback', description: 'Ratings & Feedback', stageStatus: 'ready' as const }
+          : [...PRIMARY_MODULES, ...ACCOUNT_MODULES].find((mod) =>
+              mod.path === '/'
+                ? location.pathname === '/' || location.pathname.startsWith('/chat')
+                : location.pathname.startsWith(mod.path),
+            ) ?? PRIMARY_MODULES[0];
 
   const handleNewChat = () => {
     setMobileOpen(false);
@@ -508,6 +516,90 @@ export function AppShell({ children }: AppShellProps) {
             <Share2 className="w-4 h-4 shrink-0 text-[#5C636A] dark:text-[#94A3B8]" aria-hidden="true" />
             <span className="truncate">Share App</span>
           </button>
+
+          <NavLink
+            to="/about"
+            onClick={() => setMobileOpen(false)}
+            className={[
+              'flex items-center gap-2.5 px-2.5 min-h-[44px] lg:min-h-0 lg:h-9 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
+              location.pathname === '/about'
+                ? 'bg-white dark:bg-[#1E293B] text-[#176B58] dark:text-emerald-400 border border-[#E5E7EB] dark:border-[#334155]'
+                : 'text-[#222222] dark:text-[#F8FAFC] hover:bg-white/70 dark:hover:bg-[#1E293B]/50 border border-transparent',
+            ].join(' ')}
+          >
+            <Info
+              className={`w-4 h-4 shrink-0 ${
+                location.pathname === '/about'
+                  ? 'text-[#176B58] dark:text-emerald-400'
+                  : 'text-[#5C636A] dark:text-[#94A3B8]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate">About TourISTA AI</span>
+          </NavLink>
+
+          <NavLink
+            to="/feedback"
+            onClick={() => setMobileOpen(false)}
+            className={[
+              'flex items-center gap-2.5 px-2.5 min-h-[44px] lg:min-h-0 lg:h-9 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
+              location.pathname === '/feedback'
+                ? 'bg-white dark:bg-[#1E293B] text-[#176B58] dark:text-emerald-400 border border-[#E5E7EB] dark:border-[#334155]'
+                : 'text-[#222222] dark:text-[#F8FAFC] hover:bg-white/70 dark:hover:bg-[#1E293B]/50 border border-transparent',
+            ].join(' ')}
+          >
+            <Star
+              className={`w-4 h-4 shrink-0 ${
+                location.pathname === '/feedback'
+                  ? 'text-[#176B58] dark:text-emerald-400'
+                  : 'text-[#5C636A] dark:text-[#94A3B8]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate">Ratings &amp; Feedback</span>
+          </NavLink>
+
+          <NavLink
+            to="/support"
+            onClick={() => setMobileOpen(false)}
+            className={[
+              'flex items-center gap-2.5 px-2.5 min-h-[44px] lg:min-h-0 lg:h-9 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
+              location.pathname === '/support'
+                ? 'bg-white dark:bg-[#1E293B] text-[#176B58] dark:text-emerald-400 border border-[#E5E7EB] dark:border-[#334155]'
+                : 'text-[#222222] dark:text-[#F8FAFC] hover:bg-white/70 dark:hover:bg-[#1E293B]/50 border border-transparent',
+            ].join(' ')}
+          >
+            <LifeBuoy
+              className={`w-4 h-4 shrink-0 ${
+                location.pathname === '/support'
+                  ? 'text-[#176B58] dark:text-emerald-400'
+                  : 'text-[#5C636A] dark:text-[#94A3B8]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate">Support &amp; Help</span>
+          </NavLink>
+
+          <NavLink
+            to="/contact"
+            onClick={() => setMobileOpen(false)}
+            className={[
+              'flex items-center gap-2.5 px-2.5 min-h-[44px] lg:min-h-0 lg:h-9 rounded-lg text-sm font-medium transition-colors whitespace-nowrap',
+              location.pathname === '/contact'
+                ? 'bg-white dark:bg-[#1E293B] text-[#176B58] dark:text-emerald-400 border border-[#E5E7EB] dark:border-[#334155]'
+                : 'text-[#222222] dark:text-[#F8FAFC] hover:bg-white/70 dark:hover:bg-[#1E293B]/50 border border-transparent',
+            ].join(' ')}
+          >
+            <Mail
+              className={`w-4 h-4 shrink-0 ${
+                location.pathname === '/contact'
+                  ? 'text-[#176B58] dark:text-emerald-400'
+                  : 'text-[#5C636A] dark:text-[#94A3B8]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate">Contact Us</span>
+          </NavLink>
 
           {isAdmin && (
             <NavLink
